@@ -13,6 +13,71 @@ const GALLERY: {
   video?: string;
 }[] = [
   {
+    src: "/gallery/17.jpg",
+    alt: "Glass slipper princess and ice princess posing with a young guest in a matching blue dress at a party hall",
+    tall: true,
+  },
+  {
+    src: "/gallery/18.jpg",
+    alt: "Golden-gown princess and glass slipper princess smiling on a lit wooden spiral staircase",
+    tall: true,
+  },
+  {
+    src: "/gallery/19.jpg",
+    alt: "Glass slipper princess and golden-gown princess seated together on a yellow sofa",
+    tall: true,
+  },
+  {
+    src: "/gallery/20.jpg",
+    alt: "Travelling princess performer in a magenta cloak posing in an enchanted forest backdrop",
+    tall: true,
+  },
+  {
+    src: "/gallery/21.jpg",
+    alt: "Ice princess and travelling princess performers together in a magical forest scene",
+    tall: true,
+  },
+  {
+    src: "/gallery/22.jpg",
+    alt: "Long-haired princess performer with a flower braid posing in a fairytale forest setting",
+    tall: true,
+  },
+  {
+    src: "/gallery/23.jpg",
+    alt: "Golden-gown princess and glass slipper princess posing by festive lights and a Christmas tree",
+    tall: true,
+  },
+  {
+    src: "/gallery/24.jpg",
+    alt: "Glass slipper princess and ice princess greeting a young guest with a gift bag at an indoor party",
+    tall: true,
+  },
+  {
+    src: "/gallery/25.jpg",
+    alt: "Glass slipper princess and golden-gown princess looking up from a wooden spiral staircase",
+    tall: true,
+  },
+  {
+    src: "/gallery/26.jpg",
+    alt: "Glass slipper princess and golden-gown princess standing side by side in formal ballgowns",
+    tall: true,
+  },
+  {
+    src: "/gallery/27.jpg",
+    alt: "Golden-gown princess and long-haired princess posing back-to-back in an enchanted garden",
+    tall: true,
+  },
+  {
+    src: "/gallery/28.jpg",
+    alt: "Mermaid princess performer with flowing red hair holding a silver fork in a magical forest scene",
+    tall: true,
+  },
+  {
+    src: "/gallery/29.jpg",
+    alt: "Golden-gown princess performer posing with outstretched arms in an enchanted forest backdrop",
+    tall: true,
+  },
+  {
     src: "/gallery/01.png",
     alt: "Ice princess performer crouching to sing with a young guest in a matching blue dress at an outdoor party",
     tall: true,
@@ -90,71 +155,6 @@ const GALLERY: {
   {
     src: "/gallery/16.png",
     alt: "Golden-gown princess performer reading a storybook in an enchanted garden scene",
-    tall: true,
-  },
-  {
-    src: "/gallery/17.jpg",
-    alt: "Glass slipper princess and ice princess posing with a young guest in a matching blue dress at a party hall",
-    tall: true,
-  },
-  {
-    src: "/gallery/18.jpg",
-    alt: "Golden-gown princess and glass slipper princess smiling on a lit wooden spiral staircase",
-    tall: true,
-  },
-  {
-    src: "/gallery/19.jpg",
-    alt: "Glass slipper princess and golden-gown princess seated together on a yellow sofa",
-    tall: true,
-  },
-  {
-    src: "/gallery/20.jpg",
-    alt: "Travelling princess performer in a magenta cloak posing in an enchanted forest backdrop",
-    tall: true,
-  },
-  {
-    src: "/gallery/21.jpg",
-    alt: "Ice princess and travelling princess performers together in a magical forest scene",
-    tall: true,
-  },
-  {
-    src: "/gallery/22.jpg",
-    alt: "Long-haired princess performer with a flower braid posing in a fairytale forest setting",
-    tall: true,
-  },
-  {
-    src: "/gallery/23.jpg",
-    alt: "Golden-gown princess and glass slipper princess posing by festive lights and a Christmas tree",
-    tall: true,
-  },
-  {
-    src: "/gallery/24.jpg",
-    alt: "Glass slipper princess and ice princess greeting a young guest with a gift bag at an indoor party",
-    tall: true,
-  },
-  {
-    src: "/gallery/25.jpg",
-    alt: "Glass slipper princess and golden-gown princess looking up from a wooden spiral staircase",
-    tall: true,
-  },
-  {
-    src: "/gallery/26.jpg",
-    alt: "Glass slipper princess and golden-gown princess standing side by side in formal ballgowns",
-    tall: true,
-  },
-  {
-    src: "/gallery/27.jpg",
-    alt: "Golden-gown princess and long-haired princess posing back-to-back in an enchanted garden",
-    tall: true,
-  },
-  {
-    src: "/gallery/28.jpg",
-    alt: "Mermaid princess performer with flowing red hair holding a silver fork in a magical forest scene",
-    tall: true,
-  },
-  {
-    src: "/gallery/29.jpg",
-    alt: "Golden-gown princess performer posing with outstretched arms in an enchanted forest backdrop",
     tall: true,
   },
 ];
