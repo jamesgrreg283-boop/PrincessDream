@@ -23,7 +23,7 @@ export const CHARACTERS: Character[] = [
     shortDesc:
       "A graceful princess who believes every child deserves a touch of ballroom magic.",
     bio: "The Glass Slipper Princess brings elegant storytime, gentle dances, and sparkling moments that make little guests feel like royalty. Perfect for birthdays filled with wonder, kindness, and happily-ever-after smiles.",
-    image: "/characters/glass-slipper-princess.png",
+    image: "/characters/glass-slipper-princess.jpg",
     color: "#E8D4F0",
     objectPosition: "center 20%",
   },
@@ -43,7 +43,7 @@ export const CHARACTERS: Character[] = [
     shortDesc:
       "An adventurous princess with golden hair, brimming with creativity and joy.",
     bio: "The Tower Princess brings a tower of fun — from painting and craft activities to playful games and radiant sing-alongs. She loves discovering brave new friends and sparking imagination wherever she goes.",
-    image: "/characters/rapunzel.png",
+    image: "/characters/rapunzel.jpg",
     color: "#F8BBD0",
     objectPosition: "center 20%",
   },
@@ -53,7 +53,7 @@ export const CHARACTERS: Character[] = [
     shortDesc:
       "A curious mermaid princess with a heart full of ocean songs and seaside dreams.",
     bio: "The Mermaid Princess sweeps in with sparkling stories, sing-alongs, and dreamy dances. Children will love discovering seaside treasures, joining her ocean songs, and learning what makes the shore so magical.",
-    image: "/characters/ariel.png",
+    image: "/characters/ariel.jpg",
     color: "#9FE3D8",
     objectPosition: "center 25%",
   },
@@ -73,7 +73,7 @@ export const CHARACTERS: Character[] = [
     shortDesc:
       "A warm, joyful princess with the biggest heart — perfect for lively parties.",
     bio: "The Snow Princess's laughter is as bright as her smile. She loves games, hugs, and bringing everyone together. Expect dancing, sing-alongs, and a celebration filled with warmth and wholehearted fun.",
-    image: "/characters/anna.png",
+    image: "/characters/anna.jpg",
     color: "#F8C8B8",
     objectPosition: "center 20%",
   },
