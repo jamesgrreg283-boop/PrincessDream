@@ -19,7 +19,7 @@ export default function SEO({
   title,
   description = "Magical princess parties in Coventry and surrounding areas.",
   path = "/",
-  image = "/hero-collage/01.png?v=collage-v1",
+  image = "/hero-collage/01.jpg?v=collage-v2",
   schema,
   noindex = false,
 }: SEOProps) {

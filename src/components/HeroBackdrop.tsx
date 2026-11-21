@@ -1,16 +1,14 @@
 /**
- * Hero “collage”: six sharp portrait panels (local PNGs) + brand-colour wash.
+ * Hero “collage”: four sharp portrait panels + brand-colour wash.
  * No backdrop-filter / mix-blend / blur on the stack — only gradients for text contrast.
  */
-const PANEL_Q = "?v=collage-v1";
+const PANEL_Q = "?v=collage-v5";
 
 const PANELS = [
-  `/hero-collage/01.png${PANEL_Q}`,
-  `/hero-collage/02.png${PANEL_Q}`,
-  `/hero-collage/03.png${PANEL_Q}`,
-  `/hero-collage/04.png${PANEL_Q}`,
-  `/hero-collage/05.png${PANEL_Q}`,
+  `/hero-collage/01.jpg${PANEL_Q}`,
   `/hero-collage/06.png${PANEL_Q}`,
+  `/hero-collage/03.jpg${PANEL_Q}`,
+  `/hero-collage/04.jpg${PANEL_Q}`,
 ] as const;
 
 export default function HeroBackdrop() {
@@ -30,17 +28,17 @@ export default function HeroBackdrop() {
         }}
       />
 
-      <div className="absolute inset-0 grid h-full min-h-[20rem] grid-cols-3 grid-rows-2 gap-px bg-ink/80 sm:min-h-0 sm:grid-cols-6 sm:grid-rows-1">
+      <div className="absolute inset-0 grid h-full min-h-[20rem] grid-cols-2 grid-rows-2 gap-px bg-ink/80 sm:min-h-0 sm:grid-cols-4 sm:grid-rows-1">
         {PANELS.map((src, i) => (
           <div key={i} className="relative min-h-0 min-w-0 overflow-hidden">
             <img
               src={src}
               alt=""
-              loading={i < 3 ? "eager" : "lazy"}
+              loading={i < 2 ? "eager" : "lazy"}
               decoding="async"
               fetchPriority={i === 0 ? "high" : undefined}
-              className="absolute inset-0 h-full w-full object-cover object-center"
-              sizes="(max-width: 640px) 34vw, 17vw"
+              className="absolute inset-0 h-full w-full object-cover object-[center_20%]"
+              sizes="(max-width: 640px) 50vw, 25vw"
             />
           </div>
         ))}
