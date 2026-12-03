@@ -54,6 +54,7 @@ const staticPaths = [
   { loc: "/", priority: "1.0", changefreq: "weekly" },
   { loc: "/packages", priority: "0.9", changefreq: "monthly" },
   { loc: "/characters", priority: "0.9", changefreq: "monthly" },
+  { loc: "/events", priority: "0.9", changefreq: "weekly" },
   { loc: "/gallery", priority: "0.75", changefreq: "monthly" },
   { loc: "/reviews", priority: "0.75", changefreq: "monthly" },
   { loc: "/faq", priority: "0.75", changefreq: "monthly" },

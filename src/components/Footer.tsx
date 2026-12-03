@@ -60,6 +60,7 @@ export default function Footer() {
               ["Home", "/"],
               ["Packages", "/packages"],
               ["Characters", "/characters"],
+              ["Events", "/events"],
               ["Gallery", "/gallery"],
               ["Reviews", "/reviews"],
               ["FAQ", "/faq"],

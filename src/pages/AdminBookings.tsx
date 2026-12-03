@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState, Fragment } from "react";
+import { Link } from "react-router-dom";
 import SEO from "../components/SEO";
 import PageHeader from "../components/PageHeader";
 import { PACKAGES } from "../data/packages";
@@ -677,9 +678,14 @@ export default function AdminBookings() {
 
       <section className="section-pad bg-white space-y-12 pb-24">
         <div className="container-px max-w-6xl mx-auto flex flex-wrap items-center justify-between gap-4">
-          <button type="button" className="btn-secondary" onClick={() => void loadAll()}>
-            Refresh
-          </button>
+          <div className="flex flex-wrap gap-2">
+            <button type="button" className="btn-secondary" onClick={() => void loadAll()}>
+              Refresh
+            </button>
+            <Link to="/admin/events" className="btn-secondary">
+              Events management
+            </Link>
+          </div>
           <button
             type="button"
             className="btn-ghost text-pinkDeep font-medium"
