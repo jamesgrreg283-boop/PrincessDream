@@ -171,7 +171,7 @@ insert into public.events (
   ]'::jsonb,
   '[]'::jsonb,
   'Tickets are for this event only and are non-transferable without our written agreement. Full event terms will be confirmed before publication.',
-  'If we cancel the event, ticket holders will receive a full refund of the ticket price paid. Customer-requested cancellations and refunds are subject to the published policy at purchase time.',
+  'Tickets are not refundable. If we cancel the event, ticket holders will receive a full refund of the ticket price paid.',
   'draft'
 )
 on conflict (slug) do nothing;

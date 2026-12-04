@@ -394,7 +394,7 @@ export default function EventDetail() {
                 }
               />
               {event.babiesComeFree && (
-                <Info label="Babies" value="Babies come free" />
+                <Info label="Babies" value="Babies come free up to 1 year old" />
               )}
             </div>
 
@@ -432,22 +432,24 @@ export default function EventDetail() {
               </div>
             )}
 
-            {(event.terms || event.cancellationPolicy) && (
-              <div className="text-sm text-inkSoft space-y-3 border-t border-pinkSoft/60 pt-8">
-                {event.terms && (
-                  <div>
-                    <h3 className="font-medium text-ink">Terms</h3>
-                    <p className="mt-1 whitespace-pre-line">{event.terms}</p>
-                  </div>
-                )}
-                {event.cancellationPolicy && (
-                  <div>
-                    <h3 className="font-medium text-ink">Cancellation policy</h3>
-                    <p className="mt-1 whitespace-pre-line">{event.cancellationPolicy}</p>
-                  </div>
-                )}
+            <div className="text-sm text-inkSoft space-y-3 border-t border-pinkSoft/60 pt-8">
+              <div>
+                <h3 className="font-medium text-ink">Refunds</h3>
+                <p className="mt-1">Tickets are not refundable.</p>
               </div>
-            )}
+              {event.terms && (
+                <div>
+                  <h3 className="font-medium text-ink">Terms</h3>
+                  <p className="mt-1 whitespace-pre-line">{event.terms}</p>
+                </div>
+              )}
+              {event.cancellationPolicy && (
+                <div>
+                  <h3 className="font-medium text-ink">Cancellation policy</h3>
+                  <p className="mt-1 whitespace-pre-line">{event.cancellationPolicy}</p>
+                </div>
+              )}
+            </div>
           </div>
 
           <motion.aside
@@ -689,7 +691,8 @@ export default function EventDetail() {
                   {submitting ? "Starting checkout…" : "Secure checkout"}
                 </button>
                 <p className="text-[11px] text-inkSoft text-center">
-                  Paid in full online. No account required.
+                  Paid in full online. No account required. Tickets are not
+                  refundable.
                 </p>
               </form>
             )}

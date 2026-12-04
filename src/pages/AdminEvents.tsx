@@ -123,7 +123,7 @@ const emptyForm = (): EventForm => ({
   adultMaxPerOrder: "6",
   activitiesText: "",
   terms: "",
-  cancellationPolicy: "",
+  cancellationPolicy: "Tickets are not refundable.",
 });
 
 function pounds(pence: number) {
@@ -926,7 +926,7 @@ export default function AdminEvents() {
                             setForm({ ...form, babiesComeFree: e.target.checked })
                           }
                         />
-                        Babies come free (shown on the public event page)
+                        Babies come free up to 1 year old (shown publicly)
                       </label>
                       <label className="flex items-center gap-2 text-sm font-medium text-ink">
                         <input
