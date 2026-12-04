@@ -79,6 +79,39 @@ export async function getTicketTypeAvailability(supabase, ticketType, now = new 
   return { committed, capacity, remaining, soldOut: remaining <= 0 };
 }
 
+/** Adult ticket inventory from event_orders.adult_quantity (pending holds + paid). */
+export async function getAdultTicketAvailability(supabase, event, now = new Date()) {
+  const capacity = Number(event.adult_capacity) || 0;
+  if (!event.adult_tickets_enabled || capacity <= 0) {
+    return { committed: 0, capacity: 0, remaining: 0, soldOut: true };
+  }
+
+  const { data: orders, error } = await supabase
+    .from("event_orders")
+    .select("status, hold_expires_at, adult_quantity")
+    .eq("event_id", event.id)
+    .in("status", ["pending", "paid"]);
+
+  if (error) throw error;
+
+  let committed = 0;
+  for (const o of orders ?? []) {
+    const q = Number(o.adult_quantity) || 0;
+    if (o.status === "paid") {
+      committed += q;
+      continue;
+    }
+    if (o.status === "pending") {
+      if (!o.hold_expires_at || new Date(o.hold_expires_at) > now) {
+        committed += q;
+      }
+    }
+  }
+
+  const remaining = Math.max(0, capacity - committed);
+  return { committed, capacity, remaining, soldOut: remaining <= 0 };
+}
+
 /**
  * Public availability label for an event card.
  * @returns {"sold_out"|"tickets_available"|"coming_soon"|"draft"|"cancelled"|"past"}
@@ -138,8 +171,10 @@ export async function expireStaleHolds(supabase, now = new Date()) {
   }
 }
 
-export function publicEventShape(event, ticketTypes, remaining) {
+export function publicEventShape(event, ticketTypes, remaining, adultAvail = null) {
   const status = eventAvailabilityStatus(event, remaining);
+  const adultEnabled = Boolean(event.adult_tickets_enabled);
+  const adultPrice = Number(event.adult_price_pence) || 0;
   return {
     id: event.id,
     slug: event.slug,
@@ -160,6 +195,13 @@ export function publicEventShape(event, ticketTypes, remaining) {
     ageGuidance: event.age_guidance,
     adultsRequired: event.adults_required,
     adultAdmissionNotes: event.adult_admission_notes,
+    adultTicketsEnabled: adultEnabled,
+    adultPricePence: adultEnabled ? adultPrice : null,
+    adultPriceGbp: adultEnabled ? Math.round(adultPrice) / 100 : null,
+    adultCapacity: adultEnabled ? Number(event.adult_capacity) || 0 : 0,
+    adultMaxPerOrder: Number(event.adult_max_per_order) || 6,
+    adultTicketsRemaining: adultAvail?.remaining ?? null,
+    adultSoldOut: adultAvail?.soldOut ?? true,
     activities: Array.isArray(event.activities) ? event.activities : [],
     faqs: Array.isArray(event.faqs) ? event.faqs : [],
     terms: event.terms,
@@ -168,15 +210,20 @@ export function publicEventShape(event, ticketTypes, remaining) {
     availability: status,
     availabilityLabel: availabilityLabel(status),
     ticketsRemaining: remaining,
-    ticketTypes: (ticketTypes ?? []).map((t) => ({
-      id: t.id,
-      name: t.name,
-      description: t.description,
-      pricePence: t.price_pence,
-      priceGbp: Math.round(t.price_pence) / 100,
-      capacity: t.capacity,
-      maxPerOrder: t.max_per_order,
-      active: t.active,
-    })),
+    ticketTypes: (ticketTypes ?? [])
+      .filter((t) => (t.kind || "child") !== "adult")
+      .map((t) => ({
+        id: t.id,
+        name: t.name,
+        description: t.description,
+        pricePence: t.price_pence,
+        priceGbp: Math.round(t.price_pence) / 100,
+        capacity: t.capacity,
+        maxPerOrder: t.max_per_order,
+        kind: t.kind || "child",
+        active: t.active,
+        remaining: t.remaining,
+        soldOut: t.soldOut,
+      })),
   };
 }

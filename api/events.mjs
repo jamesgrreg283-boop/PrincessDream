@@ -4,6 +4,7 @@ import { applyCors, handleOptions, isAllowedFrontendOrigin } from "./_lib/cors.m
 import { getSupabaseAdmin } from "./_lib/supabase.mjs";
 import {
   expireStaleHolds,
+  getAdultTicketAvailability,
   getTicketTypeAvailability,
   publicEventShape,
 } from "./_lib/events.mjs";
@@ -112,25 +113,20 @@ export default async function handler(req, res) {
     let remaining = 0;
     const enriched = [];
     for (const t of types ?? []) {
+      if ((t.kind || "child") === "adult") continue;
       const avail = await getTicketTypeAvailability(supabase, t);
       remaining += avail.remaining;
       enriched.push({ ...t, remaining: avail.remaining, soldOut: avail.soldOut });
     }
 
-    const shaped = publicEventShape(event, enriched, remaining);
-    shaped.ticketTypes = enriched.map((t) => ({
-      id: t.id,
-      name: t.name,
-      description: t.description,
-      pricePence: t.price_pence,
-      priceGbp: Math.round(t.price_pence) / 100,
-      capacity: t.capacity,
-      maxPerOrder: t.max_per_order,
-      remaining: t.remaining,
-      soldOut: t.soldOut,
-      active: t.active,
-    }));
+    let adultAvail = null;
+    try {
+      adultAvail = await getAdultTicketAvailability(supabase, event);
+    } catch (e) {
+      console.warn("[events] adult avail:", e?.message || e);
+    }
 
+    const shaped = publicEventShape(event, enriched, remaining, adultAvail);
     return res.status(200).json({ event: shaped });
   }
 
@@ -157,15 +153,25 @@ export default async function handler(req, res) {
 
     let remaining = 0;
     let lowestPrice = null;
+    const childTypes = [];
     for (const t of types ?? []) {
+      if ((t.kind || "child") === "adult") continue;
       const avail = await getTicketTypeAvailability(supabase, t);
       remaining += avail.remaining;
+      childTypes.push({ ...t, remaining: avail.remaining, soldOut: avail.soldOut });
       if (lowestPrice == null || t.price_pence < lowestPrice) {
         lowestPrice = t.price_pence;
       }
     }
 
-    const shaped = publicEventShape(event, types ?? [], remaining);
+    let adultAvail = null;
+    try {
+      adultAvail = await getAdultTicketAvailability(supabase, event);
+    } catch {
+      /* ignore */
+    }
+
+    const shaped = publicEventShape(event, childTypes, remaining, adultAvail);
     shaped.fromPricePence = lowestPrice;
     shaped.fromPriceGbp = lowestPrice != null ? Math.round(lowestPrice) / 100 : null;
     list.push(shaped);

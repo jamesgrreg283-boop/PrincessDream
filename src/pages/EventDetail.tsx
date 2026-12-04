@@ -3,6 +3,7 @@ import { Link, useParams, useSearchParams } from "react-router-dom";
 import { motion } from "framer-motion";
 import SEO from "../components/SEO";
 import Sparkles from "../components/Sparkles";
+import EventHeroBanner from "../components/EventHeroBanner";
 import { SITE, absoluteSiteUrl } from "../data/site";
 
 type TicketType = {
@@ -38,6 +39,12 @@ type EventDetail = {
   ageGuidance: string | null;
   adultsRequired: boolean;
   adultAdmissionNotes: string | null;
+  adultTicketsEnabled: boolean;
+  adultPricePence: number | null;
+  adultPriceGbp: number | null;
+  adultMaxPerOrder: number;
+  adultTicketsRemaining: number | null;
+  adultSoldOut: boolean;
   activities: string[];
   faqs: Faq[];
   terms: string | null;
@@ -65,6 +72,8 @@ export default function EventDetail() {
 
   const [ticketTypeId, setTicketTypeId] = useState("");
   const [quantity, setQuantity] = useState(1);
+  const [adultQuantity, setAdultQuantity] = useState(0);
+  const [promoConsent, setPromoConsent] = useState(false);
   const [buyerName, setBuyerName] = useState("");
   const [email, setEmail] = useState("");
   const [phone, setPhone] = useState("");
@@ -112,7 +121,19 @@ export default function EventDetail() {
     ? Math.min(selectedType.maxPerOrder, Math.max(0, selectedType.remaining))
     : 1;
 
-  const totalPence = selectedType ? selectedType.pricePence * quantity : 0;
+  const maxAdultQty = event?.adultTicketsEnabled
+    ? Math.min(
+        event.adultMaxPerOrder || 6,
+        Math.max(0, event.adultTicketsRemaining ?? 0)
+      )
+    : 0;
+
+  const adultPence =
+    event?.adultTicketsEnabled && event.adultPricePence != null
+      ? event.adultPricePence * adultQuantity
+      : 0;
+
+  const totalPence = (selectedType ? selectedType.pricePence * quantity : 0) + adultPence;
 
   const setQty = (n: number) => {
     const q = Math.max(1, Math.min(maxQty || 1, n));
@@ -147,6 +168,8 @@ export default function EventDetail() {
           eventSlug: event.slug,
           ticketTypeId: selectedType.id,
           quantity,
+          adultQuantity: event.adultTicketsEnabled ? adultQuantity : 0,
+          promoConsent,
           buyerName,
           email,
           phone,
@@ -268,35 +291,16 @@ export default function EventDetail() {
         schema={eventSchema}
       />
 
-      <section className="relative overflow-hidden bg-white">
-        <div className="relative min-h-[42vh] sm:min-h-[48vh]">
-          {event.bannerImageUrl ? (
-            <img
-              src={event.bannerImageUrl}
-              alt=""
-              className="absolute inset-0 w-full h-full object-cover"
-            />
-          ) : (
-            <div className="absolute inset-0 bg-gradient-to-br from-pinkSoft via-white to-amber-50" />
-          )}
-          <div className="absolute inset-0 bg-gradient-to-t from-ink/70 via-ink/25 to-transparent" />
-          <div className="relative container-px max-w-5xl mx-auto pt-28 sm:pt-36 pb-12 text-white">
-            <p className="text-xs uppercase tracking-[0.2em] text-white/80 font-cinzel">
-              {event.availabilityLabel}
-            </p>
-            <h1 className="heading-display text-4xl sm:text-5xl lg:text-6xl mt-2">
-              {event.title}
-            </h1>
-            <p className="mt-3 text-white/90 text-base sm:text-lg max-w-2xl">
-              {event.eventDateLabel}
-              {event.startTimeLabel !== "Time TBC" ? ` · ${event.startTimeLabel}` : ""}
-              {event.endTimeLabel !== "Time TBC" ? ` – ${event.endTimeLabel}` : ""}
-              {" · "}
-              {event.locationCity}
-            </p>
-          </div>
-        </div>
-      </section>
+      <EventHeroBanner
+        title={event.title}
+        bannerImageUrl={event.bannerImageUrl}
+        availabilityLabel={event.availabilityLabel}
+        eventDateLabel={event.eventDateLabel}
+        startTimeLabel={event.startTimeLabel}
+        endTimeLabel={event.endTimeLabel}
+        locationCity={event.locationCity}
+        venueName={event.venueName}
+      />
 
       <section className="section-pad bg-white relative overflow-hidden">
         <Sparkles count={18} variant="gold" className="opacity-30" />
@@ -455,14 +459,14 @@ export default function EventDetail() {
                 )}
 
                 <label className="block text-sm">
-                  <span className="font-medium text-ink">Quantity</span>
+                  <span className="font-medium text-ink">Child tickets</span>
                   <div className="mt-1 flex items-center gap-3">
                     <button
                       type="button"
                       className="btn-secondary px-3 py-2"
                       onClick={() => setQty(quantity - 1)}
                       disabled={quantity <= 1}
-                      aria-label="Fewer tickets"
+                      aria-label="Fewer child tickets"
                     >
                       −
                     </button>
@@ -472,7 +476,7 @@ export default function EventDetail() {
                       className="btn-secondary px-3 py-2"
                       onClick={() => setQty(quantity + 1)}
                       disabled={quantity >= maxQty}
-                      aria-label="More tickets"
+                      aria-label="More child tickets"
                     >
                       +
                     </button>
@@ -482,6 +486,48 @@ export default function EventDetail() {
                     {selectedType?.remaining ?? 0} left · max {maxQty} per order
                   </span>
                 </label>
+
+                {event.adultTicketsEnabled && (
+                  <label className="block text-sm">
+                    <span className="font-medium text-ink">Adult tickets</span>
+                    <div className="mt-1 flex items-center gap-3">
+                      <button
+                        type="button"
+                        className="btn-secondary px-3 py-2"
+                        onClick={() =>
+                          setAdultQuantity((n) => Math.max(0, n - 1))
+                        }
+                        disabled={adultQuantity <= 0}
+                        aria-label="Fewer adult tickets"
+                      >
+                        −
+                      </button>
+                      <span className="font-display text-xl w-8 text-center">
+                        {adultQuantity}
+                      </span>
+                      <button
+                        type="button"
+                        className="btn-secondary px-3 py-2"
+                        onClick={() =>
+                          setAdultQuantity((n) =>
+                            Math.min(maxAdultQty || 0, n + 1)
+                          )
+                        }
+                        disabled={adultQuantity >= maxAdultQty || event.adultSoldOut}
+                        aria-label="More adult tickets"
+                      >
+                        +
+                      </button>
+                    </div>
+                    <span className="text-xs text-inkSoft mt-1 block">
+                      {event.adultPriceGbp != null
+                        ? `£${event.adultPriceGbp.toFixed(2)}`
+                        : ""}{" "}
+                      each · {event.adultTicketsRemaining ?? 0} left
+                      {event.adultSoldOut ? " · sold out" : ""}
+                    </span>
+                  </label>
+                )}
 
                 <p className="text-lg font-display text-ink">
                   Total {pounds(totalPence)}
@@ -552,8 +598,25 @@ export default function EventDetail() {
                 {event.adultsRequired && (
                   <p className="text-xs text-inkSoft">
                     Accompanying adults are required to stay for this event.
+                    {!event.adultTicketsEnabled &&
+                      " Adult admission details are shown in the event notes."}
                   </p>
                 )}
+
+                <label className="flex items-start gap-3 text-sm text-ink/90 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    className="mt-1"
+                    checked={promoConsent}
+                    onChange={(e) => setPromoConsent(e.target.checked)}
+                  />
+                  <span>
+                    I give permission for photos/videos of my child at this event to
+                    be used by PrincessDream for promotional content on our website
+                    and social media.{" "}
+                    <span className="text-inkSoft">(Optional — untick if you prefer not to.)</span>
+                  </span>
+                </label>
 
                 {checkoutError && (
                   <p className="text-sm text-pinkDeep" role="alert">

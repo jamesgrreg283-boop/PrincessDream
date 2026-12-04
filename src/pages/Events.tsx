@@ -4,6 +4,7 @@ import { motion } from "framer-motion";
 import SEO from "../components/SEO";
 import PageHeader from "../components/PageHeader";
 import Sparkles from "../components/Sparkles";
+import EventHeroBanner from "../components/EventHeroBanner";
 import { absoluteSiteUrl } from "../data/site";
 
 type PublicEvent = {
@@ -123,20 +124,16 @@ export default function Events() {
                   transition={{ duration: 0.45, delay: i * 0.05 }}
                   className="rounded-3xl overflow-hidden bg-gradient-to-b from-pinkSoft/40 to-white border border-pinkSoft/50 shadow-soft"
                 >
-                  <div className="aspect-[16/10] bg-pinkSoft/30 overflow-hidden">
-                    {ev.bannerImageUrl ? (
-                      <img
-                        src={ev.bannerImageUrl}
-                        alt=""
-                        className="w-full h-full object-cover"
-                        loading="lazy"
-                      />
-                    ) : (
-                      <div className="w-full h-full flex items-center justify-center text-pinkDeep/40 font-display text-2xl">
-                        PrincessDream
-                      </div>
-                    )}
-                  </div>
+                  <EventHeroBanner
+                    compact
+                    title={ev.title}
+                    bannerImageUrl={ev.bannerImageUrl}
+                    availabilityLabel={ev.availabilityLabel}
+                    eventDateLabel={ev.eventDateLabel}
+                    startTimeLabel={ev.startTimeLabel}
+                    locationCity={ev.locationCity}
+                    venueName={ev.venueName}
+                  />
                   <div className="p-6 sm:p-7 space-y-3">
                     <div className="flex flex-wrap items-center gap-2">
                       <span
@@ -150,22 +147,6 @@ export default function Events() {
                         </span>
                       )}
                     </div>
-                    <h2 className="heading-display text-2xl text-ink">{ev.title}</h2>
-                    <ul className="text-sm text-ink/80 space-y-1">
-                      <li>{ev.eventDateLabel}</li>
-                      <li>
-                        {ev.locationCity}
-                        {ev.venueName ? ` · ${ev.venueName}` : ""}
-                      </li>
-                      <li>
-                        {ev.durationMinutes
-                          ? `${Math.round(ev.durationMinutes / 60) === ev.durationMinutes / 60 && ev.durationMinutes >= 60 ? `${ev.durationMinutes / 60} hour${ev.durationMinutes === 60 ? "" : "s"}` : `${ev.durationMinutes} minutes`}`
-                          : null}
-                        {ev.startTimeLabel && ev.startTimeLabel !== "Time TBC"
-                          ? ` · from ${ev.startTimeLabel}`
-                          : ""}
-                      </li>
-                    </ul>
                     {ev.summary && (
                       <p className="text-sm text-inkSoft leading-relaxed line-clamp-3">
                         {ev.summary}

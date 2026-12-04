@@ -292,6 +292,8 @@ async function handlePost(res, supabase, body) {
       return setStatus(res, supabase, body.id, "draft", false);
     case "cancelEvent":
       return setStatus(res, supabase, body.id, "cancelled", false);
+    case "deleteEvent":
+      return deleteEvent(res, supabase, body);
     case "upsertTicketType":
       return upsertTicketType(res, supabase, body);
     case "addExpense":
@@ -324,6 +326,10 @@ function eventFieldsFromBody(d) {
     ageGuidance: "age_guidance",
     adultsRequired: "adults_required",
     adultAdmissionNotes: "adult_admission_notes",
+    adultTicketsEnabled: "adult_tickets_enabled",
+    adultPricePence: "adult_price_pence",
+    adultCapacity: "adult_capacity",
+    adultMaxPerOrder: "adult_max_per_order",
     activities: "activities",
     faqs: "faqs",
     terms: "terms",
@@ -333,11 +339,18 @@ function eventFieldsFromBody(d) {
 
   for (const [js, col] of Object.entries(map)) {
     if (d[js] === undefined) continue;
-    if (js === "adultsRequired") {
+    if (js === "adultsRequired" || js === "adultTicketsEnabled") {
       fields[col] = Boolean(d[js]);
-    } else if (js === "durationMinutes") {
+    } else if (js === "durationMinutes" || js === "adultMaxPerOrder") {
       const n = Number(d[js]);
       if (Number.isFinite(n) && n > 0) fields[col] = Math.round(n);
+    } else if (js === "adultPricePence" || js === "adultCapacity") {
+      if (d[js] === null || d[js] === "") {
+        fields[col] = null;
+      } else {
+        const n = Number(d[js]);
+        if (Number.isFinite(n) && n >= 0) fields[col] = Math.round(n);
+      }
     } else if (js === "activities" || js === "faqs") {
       fields[col] = Array.isArray(d[js]) ? d[js] : [];
     } else if (
@@ -402,7 +415,12 @@ async function createEvent(res, supabase, body) {
       max_per_order: Math.max(1, Math.round(Number(tt.maxPerOrder) || 6)),
       sort_order: 0,
       active: true,
+      kind: "child",
     });
+  }
+
+  if (data.adult_tickets_enabled) {
+    await syncAdultTicketType(supabase, data);
   }
 
   return res.status(200).json({ event: data });
@@ -441,7 +459,90 @@ async function updateEvent(res, supabase, body) {
     return res.status(500).json({ error: "Could not update event" });
   }
   if (!data) return res.status(404).json({ error: "Not found" });
+
+  // Keep adult ticket type row in sync when adult pricing is configured
+  if (
+    body.adultTicketsEnabled !== undefined ||
+    body.adultPricePence !== undefined ||
+    body.adultCapacity !== undefined
+  ) {
+    await syncAdultTicketType(supabase, data);
+  }
+
   return res.status(200).json({ event: data });
+}
+
+async function syncAdultTicketType(supabase, event) {
+  const enabled = Boolean(event.adult_tickets_enabled);
+  const price = Number(event.adult_price_pence) || 0;
+  const capacity = Number(event.adult_capacity) || 0;
+  const maxPer = Number(event.adult_max_per_order) || 6;
+
+  const { data: existing } = await supabase
+    .from("event_ticket_types")
+    .select("*")
+    .eq("event_id", event.id)
+    .eq("kind", "adult")
+    .maybeSingle();
+
+  const row = {
+    event_id: event.id,
+    name: "Adult ticket",
+    description: "Admission for one accompanying adult.",
+    price_pence: price,
+    capacity: Math.max(0, capacity),
+    max_per_order: maxPer,
+    sort_order: 10,
+    active: enabled && capacity > 0,
+    kind: "adult",
+  };
+
+  if (existing) {
+    await supabase.from("event_ticket_types").update(row).eq("id", existing.id);
+  } else {
+    await supabase.from("event_ticket_types").insert(row);
+  }
+}
+
+async function deleteEvent(res, supabase, body) {
+  const id = String(body.id || "").trim();
+  if (!id) return res.status(400).json({ error: "Missing id" });
+
+  const { data: paid } = await supabase
+    .from("event_orders")
+    .select("id")
+    .eq("event_id", id)
+    .in("status", ["paid", "refunded"])
+    .limit(1);
+
+  if (paid?.length) {
+    return res.status(400).json({
+      error:
+        "Cannot delete an event with paid or refunded orders. Cancel it instead, or refund orders first.",
+    });
+  }
+
+  // Remove non-paid orders + tickets, then ticket types/expenses/event
+  const { data: orders } = await supabase
+    .from("event_orders")
+    .select("id")
+    .eq("event_id", id);
+
+  const orderIds = (orders ?? []).map((o) => o.id);
+  if (orderIds.length) {
+    await supabase.from("event_tickets").delete().in("order_id", orderIds);
+    await supabase.from("event_orders").delete().eq("event_id", id);
+  }
+  await supabase.from("event_tickets").delete().eq("event_id", id);
+  await supabase.from("event_expenses").delete().eq("event_id", id);
+  await supabase.from("event_ticket_types").delete().eq("event_id", id);
+
+  const { error } = await supabase.from("events").delete().eq("id", id);
+  if (error) {
+    console.error(error);
+    return res.status(500).json({ error: "Could not delete event" });
+  }
+  return res.status(200).json({ ok: true, deletedId: id });
 }
 
 async function duplicateEvent(res, supabase, body) {

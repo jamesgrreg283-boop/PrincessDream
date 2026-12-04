@@ -6,6 +6,7 @@ import {
   EVENT_HOLD_MINUTES,
   eventAvailabilityStatus,
   expireStaleHolds,
+  getAdultTicketAvailability,
   getTicketTypeAvailability,
   makeOrderRef,
   makeTicketRef,
@@ -27,9 +28,8 @@ function parseBody(req) {
 }
 
 /**
- * POST /api/create-event-checkout
- * Creates pending order + reserved tickets, then Stripe Checkout (full payment).
- * Prices and inventory are always taken from the database — never from the client.
+ * POST /api/create-event-checkout (also via /api/events)
+ * Prices/inventory from DB only. Supports optional adult tickets + promo consent.
  */
 export default async function handler(req, res) {
   const requestOrigin = req.headers.origin || "";
@@ -53,6 +53,8 @@ export default async function handler(req, res) {
     eventSlug,
     ticketTypeId,
     quantity: qtyRaw,
+    adultQuantity: adultQtyRaw,
+    promoConsent,
     buyerName,
     email,
     phone,
@@ -72,8 +74,15 @@ export default async function handler(req, res) {
 
   const quantity = Number(qtyRaw);
   if (!Number.isInteger(quantity) || quantity < 1) {
-    return res.status(400).json({ error: "Invalid quantity" });
+    return res.status(400).json({ error: "Invalid child ticket quantity" });
   }
+
+  const adultQuantity = Number(adultQtyRaw ?? 0);
+  if (!Number.isInteger(adultQuantity) || adultQuantity < 0) {
+    return res.status(400).json({ error: "Invalid adult ticket quantity" });
+  }
+
+  const consent = Boolean(promoConsent);
 
   const name = String(buyerName || "").trim();
   const mail = String(email || "").trim().toLowerCase();
@@ -134,13 +143,13 @@ export default async function handler(req, res) {
     .eq("active", true)
     .maybeSingle();
 
-  if (tErr || !ticketType) {
+  if (tErr || !ticketType || (ticketType.kind || "child") === "adult") {
     return res.status(400).json({ error: "Invalid ticket type" });
   }
 
   if (quantity > ticketType.max_per_order) {
     return res.status(400).json({
-      error: `Maximum ${ticketType.max_per_order} tickets per order`,
+      error: `Maximum ${ticketType.max_per_order} child tickets per order`,
     });
   }
 
@@ -151,8 +160,40 @@ export default async function handler(req, res) {
       error:
         avail.remaining <= 0
           ? "Sorry, this event is sold out."
-          : `Only ${avail.remaining} ticket${avail.remaining === 1 ? "" : "s"} left.`,
+          : `Only ${avail.remaining} child ticket${avail.remaining === 1 ? "" : "s"} left.`,
     });
+  }
+
+  let adultUnitPrice = 0;
+  let adultTicketType = null;
+  if (adultQuantity > 0) {
+    if (!event.adult_tickets_enabled) {
+      return res.status(400).json({ error: "Adult tickets are not on sale for this event." });
+    }
+    adultUnitPrice = Number(event.adult_price_pence) || 0;
+    const maxAdult = Number(event.adult_max_per_order) || 6;
+    if (adultQuantity > maxAdult) {
+      return res.status(400).json({
+        error: `Maximum ${maxAdult} adult tickets per order`,
+      });
+    }
+    const adultAvail = await getAdultTicketAvailability(supabase, event);
+    if (adultAvail.remaining < adultQuantity) {
+      return res.status(409).json({
+        error:
+          adultAvail.remaining <= 0
+            ? "Sorry, adult tickets are sold out."
+            : `Only ${adultAvail.remaining} adult ticket${adultAvail.remaining === 1 ? "" : "s"} left.`,
+      });
+    }
+
+    const { data: adultTypes } = await supabase
+      .from("event_ticket_types")
+      .select("*")
+      .eq("event_id", event.id)
+      .eq("kind", "adult")
+      .limit(1);
+    adultTicketType = adultTypes?.[0] || null;
   }
 
   const attendeeList = Array.isArray(attendees) ? attendees : [];
@@ -173,7 +214,11 @@ export default async function handler(req, res) {
   }
 
   const unitPrice = Number(ticketType.price_pence);
-  const totalPence = unitPrice * quantity;
+  const totalPence = unitPrice * quantity + adultUnitPrice * adultQuantity;
+  if (totalPence <= 0) {
+    return res.status(400).json({ error: "Order total must be greater than zero" });
+  }
+
   const holdExpires = new Date(
     Date.now() + EVENT_HOLD_MINUTES * 60 * 1000
   ).toISOString();
@@ -183,7 +228,6 @@ export default async function handler(req, res) {
       ? clientKey.trim().slice(0, 128)
       : crypto.randomUUID();
 
-  // Idempotent replay: same key returns existing Stripe session if still pending
   const { data: existing } = await supabase
     .from("event_orders")
     .select("*")
@@ -224,10 +268,15 @@ export default async function handler(req, res) {
     orderRef = makeOrderRef();
   }
 
-  // Re-check inventory immediately before insert (best-effort atomicity)
   const avail2 = await getTicketTypeAvailability(supabase, ticketType);
   if (avail2.remaining < quantity) {
-    return res.status(409).json({ error: "Sorry, those tickets just sold out." });
+    return res.status(409).json({ error: "Sorry, those child tickets just sold out." });
+  }
+  if (adultQuantity > 0) {
+    const adultAvail2 = await getAdultTicketAvailability(supabase, event);
+    if (adultAvail2.remaining < adultQuantity) {
+      return res.status(409).json({ error: "Sorry, those adult tickets just sold out." });
+    }
   }
 
   const orderRow = {
@@ -240,6 +289,9 @@ export default async function handler(req, res) {
     quantity,
     unit_price_pence: unitPrice,
     total_pence: totalPence,
+    adult_quantity: adultQuantity,
+    adult_unit_price_pence: adultUnitPrice,
+    promo_consent: consent,
     status: "pending",
     hold_expires_at: holdExpires,
     idempotency_key: idempotencyKey,
@@ -266,14 +318,71 @@ export default async function handler(req, res) {
     ticket_ref: makeTicketRef(orderRef, i),
     attendee_name: a.name,
     attendee_age: a.age,
+    attendee_kind: "child",
     status: "reserved",
   }));
+
+  if (adultQuantity > 0 && adultTicketType) {
+    for (let i = 0; i < adultQuantity; i++) {
+      ticketRows.push({
+        order_id: order.id,
+        event_id: event.id,
+        ticket_type_id: adultTicketType.id,
+        ticket_ref: makeTicketRef(orderRef, quantity + i),
+        attendee_name: null,
+        attendee_age: null,
+        attendee_kind: "adult",
+        status: "reserved",
+      });
+    }
+  } else if (adultQuantity > 0) {
+    // No adult ticket_type row yet — still record adults against child type FK with kind=adult
+    for (let i = 0; i < adultQuantity; i++) {
+      ticketRows.push({
+        order_id: order.id,
+        event_id: event.id,
+        ticket_type_id: ticketType.id,
+        ticket_ref: makeTicketRef(orderRef, quantity + i),
+        attendee_name: null,
+        attendee_age: null,
+        attendee_kind: "adult",
+        status: "reserved",
+      });
+    }
+  }
 
   const { error: tickErr } = await supabase.from("event_tickets").insert(ticketRows);
   if (tickErr) {
     console.error(tickErr);
     await supabase.from("event_orders").update({ status: "cancelled" }).eq("id", order.id);
     return res.status(500).json({ error: "Could not create ticket holds" });
+  }
+
+  const line_items = [
+    {
+      price_data: {
+        currency: "gbp",
+        unit_amount: unitPrice,
+        product_data: {
+          name: `${event.title} — ${ticketType.name}`,
+          description: `${ukDateSafe(event.event_date)} · ${event.location_city}`,
+        },
+      },
+      quantity,
+    },
+  ];
+  if (adultQuantity > 0 && adultUnitPrice >= 0) {
+    line_items.push({
+      price_data: {
+        currency: "gbp",
+        unit_amount: adultUnitPrice,
+        product_data: {
+          name: `${event.title} — Adult ticket`,
+          description: "Accompanying adult admission",
+        },
+      },
+      quantity: adultQuantity,
+    });
   }
 
   const stripe = new Stripe(secret);
@@ -284,19 +393,7 @@ export default async function handler(req, res) {
         mode: "payment",
         allow_promotion_codes: true,
         customer_email: mail,
-        line_items: [
-          {
-            price_data: {
-              currency: "gbp",
-              unit_amount: unitPrice,
-              product_data: {
-                name: `${event.title} — ${ticketType.name}`,
-                description: `${ukDateSafe(event.event_date)} · ${event.location_city}`,
-              },
-            },
-            quantity,
-          },
-        ],
+        line_items,
         success_url: `${ro}/event-success?session_id={CHECKOUT_SESSION_ID}`,
         cancel_url: `${ro}/events/${encodeURIComponent(event.slug)}?canceled=1`,
         client_reference_id: order.id,
@@ -307,6 +404,8 @@ export default async function handler(req, res) {
           event_slug: event.slug,
           order_ref: orderRef,
           quantity: String(quantity),
+          adult_quantity: String(adultQuantity),
+          promo_consent: consent ? "1" : "0",
         },
       },
       { idempotencyKey: `evt-checkout-${idempotencyKey}` }

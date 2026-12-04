@@ -41,9 +41,11 @@ type OrderRow = {
   email: string;
   phone: string;
   quantity: number;
+  adult_quantity?: number;
   total_pence: number;
   status: string;
   refund_pence: number | null;
+  promo_consent?: boolean;
   created_at: string;
 };
 
@@ -86,6 +88,10 @@ type EventForm = {
   ageGuidance: string;
   adultsRequired: boolean;
   adultAdmissionNotes: string;
+  adultTicketsEnabled: boolean;
+  adultPriceGbp: string;
+  adultCapacity: string;
+  adultMaxPerOrder: string;
   activitiesText: string;
   terms: string;
   cancellationPolicy: string;
@@ -108,6 +114,10 @@ const emptyForm = (): EventForm => ({
   adultsRequired: true,
   adultAdmissionNotes:
     "Accompanying adults are required to stay for the duration of the event.",
+  adultTicketsEnabled: false,
+  adultPriceGbp: "",
+  adultCapacity: "",
+  adultMaxPerOrder: "6",
   activitiesText: "",
   terms: "",
   cancellationPolicy: "",
@@ -135,6 +145,16 @@ function formFromEvent(e: Record<string, unknown>): EventForm {
     ageGuidance: String(e.age_guidance ?? ""),
     adultsRequired: e.adults_required !== false,
     adultAdmissionNotes: String(e.adult_admission_notes ?? ""),
+    adultTicketsEnabled: Boolean(e.adult_tickets_enabled),
+    adultPriceGbp:
+      e.adult_price_pence != null && e.adult_price_pence !== ""
+        ? String(Number(e.adult_price_pence) / 100)
+        : "",
+    adultCapacity:
+      e.adult_capacity != null && e.adult_capacity !== ""
+        ? String(e.adult_capacity)
+        : "",
+    adultMaxPerOrder: String(e.adult_max_per_order ?? 6),
     activitiesText: acts.join("\n"),
     terms: String(e.terms ?? ""),
     cancellationPolicy: String(e.cancellation_policy ?? ""),
@@ -158,6 +178,14 @@ function payloadFromForm(f: EventForm) {
     ageGuidance: f.ageGuidance.trim() || null,
     adultsRequired: f.adultsRequired,
     adultAdmissionNotes: f.adultAdmissionNotes.trim() || null,
+    adultTicketsEnabled: f.adultTicketsEnabled,
+    adultPricePence: f.adultPriceGbp.trim()
+      ? Math.round(Number(f.adultPriceGbp) * 100)
+      : null,
+    adultCapacity: f.adultCapacity.trim()
+      ? Math.round(Number(f.adultCapacity) || 0)
+      : null,
+    adultMaxPerOrder: Math.max(1, Math.round(Number(f.adultMaxPerOrder) || 6)),
     activities: f.activitiesText
       .split("\n")
       .map((s) => s.trim())
@@ -704,6 +732,52 @@ export default function AdminEvents() {
                       />
                       Accompanying adults required to stay
                     </label>
+
+                    <div className="rounded-xl border border-pinkSoft/60 bg-pinkSoft/15 p-4 space-y-3">
+                      <label className="flex items-center gap-2 text-sm font-medium text-ink">
+                        <input
+                          type="checkbox"
+                          checked={form.adultTicketsEnabled}
+                          onChange={(e) =>
+                            setForm({
+                              ...form,
+                              adultTicketsEnabled: e.target.checked,
+                            })
+                          }
+                        />
+                        Sell adult tickets (charge per adult)
+                      </label>
+                      <div className="grid sm:grid-cols-3 gap-3">
+                        <Field
+                          label="Adult price (£)"
+                          value={form.adultPriceGbp}
+                          onChange={(v) =>
+                            setForm({ ...form, adultPriceGbp: v })
+                          }
+                          placeholder="e.g. 5"
+                        />
+                        <Field
+                          label="Adult capacity"
+                          value={form.adultCapacity}
+                          onChange={(v) =>
+                            setForm({ ...form, adultCapacity: v })
+                          }
+                          placeholder="e.g. 40"
+                        />
+                        <Field
+                          label="Max adults / order"
+                          value={form.adultMaxPerOrder}
+                          onChange={(v) =>
+                            setForm({ ...form, adultMaxPerOrder: v })
+                          }
+                        />
+                      </div>
+                      <p className="text-xs text-inkSoft">
+                        When enabled, the public booking form shows an adult
+                        quantity selector. Save changes after updating.
+                      </p>
+                    </div>
+
                     <Area
                       label="Terms"
                       value={form.terms}
@@ -834,6 +908,33 @@ export default function AdminEvents() {
                               }
                             >
                               Cancel event
+                            </button>
+                            <button
+                              type="button"
+                              className="text-sm text-red-700 font-medium px-3 py-2"
+                              disabled={busy}
+                              onClick={() =>
+                                void run(async () => {
+                                  if (
+                                    !window.confirm(
+                                      "Permanently delete this event? Only allowed if there are no paid/refunded orders."
+                                    )
+                                  ) {
+                                    return;
+                                  }
+                                  const j = await postAction({
+                                    action: "deleteEvent",
+                                    id: selectedId,
+                                  });
+                                  if (j) {
+                                    startNew();
+                                    await loadList();
+                                    showFlash("ok", "Event deleted");
+                                  }
+                                })
+                              }
+                            >
+                              Delete event
                             </button>
                           </>
                         )}
@@ -1007,7 +1108,8 @@ export default function AdminEvents() {
                           <tr>
                             <th className="py-2.5 px-3 font-medium">Ref</th>
                             <th className="py-2.5 px-3 font-medium">Buyer</th>
-                            <th className="py-2.5 px-3 font-medium">Qty</th>
+                            <th className="py-2.5 px-3 font-medium">Tickets</th>
+                            <th className="py-2.5 px-3 font-medium">Consent</th>
                             <th className="py-2.5 px-3 font-medium">Total</th>
                             <th className="py-2.5 px-3 font-medium">Status</th>
                             <th className="py-2.5 px-3 font-medium"> </th>
@@ -1026,7 +1128,15 @@ export default function AdminEvents() {
                                 <div>{o.buyer_name}</div>
                                 <div className="text-xs text-inkSoft">{o.email}</div>
                               </td>
-                              <td className="py-2.5 px-3">{o.quantity}</td>
+                              <td className="py-2.5 px-3">
+                                {o.quantity} child
+                                {(o.adult_quantity ?? 0) > 0
+                                  ? ` · ${o.adult_quantity} adult`
+                                  : ""}
+                              </td>
+                              <td className="py-2.5 px-3 text-xs">
+                                {o.promo_consent ? "Yes" : "No"}
+                              </td>
                               <td className="py-2.5 px-3">
                                 {pounds(o.total_pence)}
                               </td>
