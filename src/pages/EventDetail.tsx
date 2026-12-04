@@ -55,6 +55,7 @@ type EventDetail = {
 };
 
 type Attendee = { name: string; age: string };
+type AdultAttendee = { name: string };
 
 function pounds(pence: number) {
   return `£${(pence / 100).toFixed(2)}`;
@@ -72,6 +73,7 @@ export default function EventDetail() {
   const [ticketTypeId, setTicketTypeId] = useState("");
   const [quantity, setQuantity] = useState(1);
   const [adultQuantity, setAdultQuantity] = useState(0);
+  const [adultAttendees, setAdultAttendees] = useState<AdultAttendee[]>([]);
   const [promoConsent, setPromoConsent] = useState(false);
   const [buyerName, setBuyerName] = useState("");
   const [email, setEmail] = useState("");
@@ -144,6 +146,16 @@ export default function EventDetail() {
     });
   };
 
+  const setAdultQty = (n: number) => {
+    const q = Math.max(0, Math.min(maxAdultQty || 0, n));
+    setAdultQuantity(q);
+    setAdultAttendees((prev) => {
+      const next = [...prev];
+      while (next.length < q) next.push({ name: "" });
+      return next.slice(0, q);
+    });
+  };
+
   const canCheckout =
     event?.availability === "tickets_available" &&
     selectedType &&
@@ -168,6 +180,9 @@ export default function EventDetail() {
           ticketTypeId: selectedType.id,
           quantity,
           adultQuantity: event.adultTicketsEnabled ? adultQuantity : 0,
+          adultAttendees: event.adultTicketsEnabled
+            ? adultAttendees.slice(0, adultQuantity)
+            : [],
           promoConsent,
           buyerName,
           email,
@@ -511,15 +526,13 @@ export default function EventDetail() {
                 </label>
 
                 {event.adultTicketsEnabled && (
-                  <label className="block text-sm">
+                  <div className="block text-sm space-y-2">
                     <span className="font-medium text-ink">Adult tickets</span>
-                    <div className="mt-1 flex items-center gap-3">
+                    <div className="flex items-center gap-3">
                       <button
                         type="button"
                         className="btn-secondary px-3 py-2"
-                        onClick={() =>
-                          setAdultQuantity((n) => Math.max(0, n - 1))
-                        }
+                        onClick={() => setAdultQty(adultQuantity - 1)}
                         disabled={adultQuantity <= 0}
                         aria-label="Fewer adult tickets"
                       >
@@ -531,18 +544,14 @@ export default function EventDetail() {
                       <button
                         type="button"
                         className="btn-secondary px-3 py-2"
-                        onClick={() =>
-                          setAdultQuantity((n) =>
-                            Math.min(maxAdultQty || 0, n + 1)
-                          )
-                        }
+                        onClick={() => setAdultQty(adultQuantity + 1)}
                         disabled={adultQuantity >= maxAdultQty || event.adultSoldOut}
                         aria-label="More adult tickets"
                       >
                         +
                       </button>
                     </div>
-                    <span className="text-xs text-inkSoft mt-1 block">
+                    <span className="text-xs text-inkSoft block">
                       {event.adultPriceGbp != null
                         ? `£${event.adultPriceGbp.toFixed(2)} each`
                         : ""}
@@ -551,7 +560,7 @@ export default function EventDetail() {
                         ? ` · up to ${maxAdultQty} per order`
                         : ""}
                     </span>
-                  </label>
+                  </div>
                 )}
 
                 <p className="text-lg font-display text-ink">
@@ -619,6 +628,29 @@ export default function EventDetail() {
                     </div>
                   ))}
                 </div>
+
+                {event.adultTicketsEnabled && adultQuantity > 0 && (
+                  <div className="space-y-3 pt-2 border-t border-pinkSoft/50">
+                    <p className="text-sm font-medium text-ink">Adult attendees</p>
+                    <p className="text-xs text-inkSoft">
+                      Please name each adult so we can manage entry on the day.
+                    </p>
+                    {adultAttendees.map((a, i) => (
+                      <input
+                        key={i}
+                        className="input-magical"
+                        placeholder={`Adult ${i + 1} full name`}
+                        required
+                        value={a.name}
+                        onChange={(e) => {
+                          const next = [...adultAttendees];
+                          next[i] = { name: e.target.value };
+                          setAdultAttendees(next);
+                        }}
+                      />
+                    ))}
+                  </div>
+                )}
 
                 {event.adultsRequired && (
                   <p className="text-xs text-inkSoft">

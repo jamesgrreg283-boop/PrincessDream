@@ -54,6 +54,7 @@ export default async function handler(req, res) {
     ticketTypeId,
     quantity: qtyRaw,
     adultQuantity: adultQtyRaw,
+    adultAttendees,
     promoConsent,
     buyerName,
     email,
@@ -213,6 +214,19 @@ export default async function handler(req, res) {
     });
   }
 
+  const adultAttendeeList = Array.isArray(adultAttendees) ? adultAttendees : [];
+  const normalizedAdults = [];
+  for (let i = 0; i < adultQuantity; i++) {
+    const a = adultAttendeeList[i] || {};
+    const adultName = String(a.name || "").trim();
+    if (!adultName) {
+      return res.status(400).json({
+        error: `Please enter a name for adult ticket ${i + 1}`,
+      });
+    }
+    normalizedAdults.push({ name: adultName.slice(0, 80) });
+  }
+
   const unitPrice = Number(ticketType.price_pence);
   const totalPence = unitPrice * quantity + adultUnitPrice * adultQuantity;
   if (totalPence <= 0) {
@@ -322,28 +336,15 @@ export default async function handler(req, res) {
     status: "reserved",
   }));
 
-  if (adultQuantity > 0 && adultTicketType) {
+  if (adultQuantity > 0) {
+    const adultTypeId = adultTicketType?.id || ticketType.id;
     for (let i = 0; i < adultQuantity; i++) {
       ticketRows.push({
         order_id: order.id,
         event_id: event.id,
-        ticket_type_id: adultTicketType.id,
+        ticket_type_id: adultTypeId,
         ticket_ref: makeTicketRef(orderRef, quantity + i),
-        attendee_name: null,
-        attendee_age: null,
-        attendee_kind: "adult",
-        status: "reserved",
-      });
-    }
-  } else if (adultQuantity > 0) {
-    // No adult ticket_type row yet — still record adults against child type FK with kind=adult
-    for (let i = 0; i < adultQuantity; i++) {
-      ticketRows.push({
-        order_id: order.id,
-        event_id: event.id,
-        ticket_type_id: ticketType.id,
-        ticket_ref: makeTicketRef(orderRef, quantity + i),
-        attendee_name: null,
+        attendee_name: normalizedAdults[i]?.name || null,
         attendee_age: null,
         attendee_kind: "adult",
         status: "reserved",
