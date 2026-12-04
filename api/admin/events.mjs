@@ -326,6 +326,7 @@ function eventFieldsFromBody(d) {
     ageGuidance: "age_guidance",
     adultsRequired: "adults_required",
     adultAdmissionNotes: "adult_admission_notes",
+    babiesComeFree: "babies_come_free",
     adultTicketsEnabled: "adult_tickets_enabled",
     adultPricePence: "adult_price_pence",
     adultCapacity: "adult_capacity",
@@ -339,7 +340,11 @@ function eventFieldsFromBody(d) {
 
   for (const [js, col] of Object.entries(map)) {
     if (d[js] === undefined) continue;
-    if (js === "adultsRequired" || js === "adultTicketsEnabled") {
+    if (
+      js === "adultsRequired" ||
+      js === "adultTicketsEnabled" ||
+      js === "babiesComeFree"
+    ) {
       fields[col] = Boolean(d[js]);
     } else if (js === "durationMinutes" || js === "adultMaxPerOrder") {
       const n = Number(d[js]);

@@ -1,8 +1,14 @@
 -- ============================================================
--- PrincessDream — Events update (adults, promo consent, banner)
+-- PrincessDream — Events update (adults, promo consent, banner,
+-- babies come free)
 -- Paste into Supabase → SQL Editor → Run
 -- Does NOT change bookings / blocked_slots
+-- Safe to re-run (IF NOT EXISTS).
 -- ============================================================
+
+-- If you already ran the earlier adults/consent SQL, you only need:
+--   alter table public.events
+--     add column if not exists babies_come_free boolean not null default false;
 
 alter table public.events
   add column if not exists adult_tickets_enabled boolean not null default false,
@@ -11,7 +17,8 @@ alter table public.events
   add column if not exists adult_capacity integer
     check (adult_capacity is null or adult_capacity >= 0),
   add column if not exists adult_max_per_order integer not null default 6
-    check (adult_max_per_order >= 1);
+    check (adult_max_per_order >= 1),
+  add column if not exists babies_come_free boolean not null default false;
 
 alter table public.event_ticket_types
   add column if not exists kind text not null default 'child'

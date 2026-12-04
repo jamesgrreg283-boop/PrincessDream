@@ -39,11 +39,11 @@ type EventDetail = {
   ageGuidance: string | null;
   adultsRequired: boolean;
   adultAdmissionNotes: string | null;
+  babiesComeFree: boolean;
   adultTicketsEnabled: boolean;
   adultPricePence: number | null;
   adultPriceGbp: number | null;
   adultMaxPerOrder: number;
-  adultTicketsRemaining: number | null;
   adultSoldOut: boolean;
   activities: string[];
   faqs: Faq[];
@@ -121,11 +121,11 @@ export default function EventDetail() {
     ? Math.min(selectedType.maxPerOrder, Math.max(0, selectedType.remaining))
     : 1;
 
+  // Cap UI by max-per-order only; remaining adult capacity is enforced on the server.
   const maxAdultQty = event?.adultTicketsEnabled
-    ? Math.min(
-        event.adultMaxPerOrder || 6,
-        Math.max(0, event.adultTicketsRemaining ?? 0)
-      )
+    ? event.adultSoldOut
+      ? 0
+      : event.adultMaxPerOrder || 6
     : 0;
 
   const adultPence =
@@ -358,6 +358,9 @@ export default function EventDetail() {
                     : "See event details")
                 }
               />
+              {event.babiesComeFree && (
+                <Info label="Babies" value="Babies come free" />
+              )}
             </div>
 
             {event.activities?.length > 0 && (
@@ -521,10 +524,12 @@ export default function EventDetail() {
                     </div>
                     <span className="text-xs text-inkSoft mt-1 block">
                       {event.adultPriceGbp != null
-                        ? `£${event.adultPriceGbp.toFixed(2)}`
-                        : ""}{" "}
-                      each · {event.adultTicketsRemaining ?? 0} left
-                      {event.adultSoldOut ? " · sold out" : ""}
+                        ? `£${event.adultPriceGbp.toFixed(2)} each`
+                        : ""}
+                      {event.adultSoldOut ? " · currently unavailable" : ""}
+                      {!event.adultSoldOut && maxAdultQty
+                        ? ` · up to ${maxAdultQty} per order`
+                        : ""}
                     </span>
                   </label>
                 )}

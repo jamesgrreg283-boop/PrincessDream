@@ -88,6 +88,7 @@ type EventForm = {
   ageGuidance: string;
   adultsRequired: boolean;
   adultAdmissionNotes: string;
+  babiesComeFree: boolean;
   adultTicketsEnabled: boolean;
   adultPriceGbp: string;
   adultCapacity: string;
@@ -114,6 +115,7 @@ const emptyForm = (): EventForm => ({
   adultsRequired: true,
   adultAdmissionNotes:
     "Accompanying adults are required to stay for the duration of the event.",
+  babiesComeFree: false,
   adultTicketsEnabled: false,
   adultPriceGbp: "",
   adultCapacity: "",
@@ -145,6 +147,7 @@ function formFromEvent(e: Record<string, unknown>): EventForm {
     ageGuidance: String(e.age_guidance ?? ""),
     adultsRequired: e.adults_required !== false,
     adultAdmissionNotes: String(e.adult_admission_notes ?? ""),
+    babiesComeFree: Boolean(e.babies_come_free),
     adultTicketsEnabled: Boolean(e.adult_tickets_enabled),
     adultPriceGbp:
       e.adult_price_pence != null && e.adult_price_pence !== ""
@@ -178,6 +181,7 @@ function payloadFromForm(f: EventForm) {
     ageGuidance: f.ageGuidance.trim() || null,
     adultsRequired: f.adultsRequired,
     adultAdmissionNotes: f.adultAdmissionNotes.trim() || null,
+    babiesComeFree: f.babiesComeFree,
     adultTicketsEnabled: f.adultTicketsEnabled,
     adultPricePence: f.adultPriceGbp.trim()
       ? Math.round(Number(f.adultPriceGbp) * 100)
@@ -733,6 +737,17 @@ export default function AdminEvents() {
                       Accompanying adults required to stay
                     </label>
 
+                    <label className="flex items-center gap-2 text-sm text-ink">
+                      <input
+                        type="checkbox"
+                        checked={form.babiesComeFree}
+                        onChange={(e) =>
+                          setForm({ ...form, babiesComeFree: e.target.checked })
+                        }
+                      />
+                      Babies come free (shown on the public event page)
+                    </label>
+
                     <div className="rounded-xl border border-pinkSoft/60 bg-pinkSoft/15 p-4 space-y-3">
                       <label className="flex items-center gap-2 text-sm font-medium text-ink">
                         <input
@@ -757,12 +772,13 @@ export default function AdminEvents() {
                           placeholder="e.g. 5"
                         />
                         <Field
-                          label="Adult capacity"
+                          label="Adult capacity (hidden from public)"
                           value={form.adultCapacity}
                           onChange={(v) =>
                             setForm({ ...form, adultCapacity: v })
                           }
                           placeholder="e.g. 40"
+                          hint="Enforced at checkout — not shown to customers"
                         />
                         <Field
                           label="Max adults / order"
@@ -773,8 +789,8 @@ export default function AdminEvents() {
                         />
                       </div>
                       <p className="text-xs text-inkSoft">
-                        When enabled, the public booking form shows an adult
-                        quantity selector. Save changes after updating.
+                        Customers see price and max per order only — not how many
+                        adult tickets are left. Save after updating.
                       </p>
                     </div>
 
