@@ -1148,6 +1148,12 @@ async function resendOrderEmails(res, supabase, body) {
     });
   }
 
+  const override = String(body.toEmail || body.email || "").trim().toLowerCase();
+  const customerEmail = override || order.email;
+  if (!customerEmail || !/^\S+@\S+\.\S+$/.test(customerEmail)) {
+    return res.status(400).json({ error: "Enter a valid email address" });
+  }
+
   const { data: eventRow } = await supabase
     .from("events")
     .select("*")
@@ -1165,6 +1171,7 @@ async function resendOrderEmails(res, supabase, body) {
     event: eventRow || { title: "Event", event_date: null },
     tickets: tickets ?? [],
     forceResend: true,
+    customerEmail,
   });
 
   if (mailResult?.skipped) {
@@ -1179,5 +1186,8 @@ async function resendOrderEmails(res, supabase, body) {
   }
 
   await markEventOrderConfirmationEmailsSent(supabase, order.id);
-  return res.status(200).json({ ok: true, emailed: order.email });
+  return res.status(200).json({
+    ok: true,
+    emailed: mailResult.emailedTo || customerEmail,
+  });
 }

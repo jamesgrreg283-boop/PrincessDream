@@ -59,13 +59,14 @@ function ticketBreakdownHtml(order) {
 }
 
 /**
- * @param {{ order: object, event: object, tickets: object[], forceResend?: boolean }} opts
+ * @param {{ order: object, event: object, tickets: object[], forceResend?: boolean, customerEmail?: string|null }} opts
  */
 export async function sendEventTicketConfirmationEmails({
   order,
   event,
   tickets,
   forceResend = false,
+  customerEmail = null,
 }) {
   const apiKey = process.env.RESEND_API_KEY;
   const from = process.env.RESEND_FROM_EMAIL;
@@ -79,6 +80,12 @@ export async function sendEventTicketConfirmationEmails({
   const adminInbox = primaryContactEmail();
   const resend = new Resend(apiKey);
   const idSuffix = forceResend ? `-${Date.now()}` : "";
+  const customerTo = String(customerEmail || order.email || "")
+    .trim()
+    .toLowerCase();
+  if (!customerTo || !/^\S+@\S+\.\S+$/.test(customerTo)) {
+    return { skipped: true, reason: "Invalid customer email" };
+  }
 
   const childTickets = (tickets ?? []).filter(
     (t) => (t.attendee_kind || "child") !== "adult"
@@ -188,7 +195,7 @@ export async function sendEventTicketConfirmationEmails({
     toCustomer = await resend.emails.send(
       {
         from,
-        to: order.email,
+        to: customerTo,
         subject: `Your tickets (${summary}) — ${event.title}`,
         html: customerHtml,
       },
@@ -198,7 +205,7 @@ export async function sendEventTicketConfirmationEmails({
     errors.push(String(e?.message || e));
   }
 
-  return { skipped: false, toAdmin, toCustomer, errors };
+  return { skipped: false, toAdmin, toCustomer, errors, emailedTo: customerTo };
 }
 
 export async function markEventOrderConfirmationEmailsSent(supabase, orderId) {

@@ -246,6 +246,8 @@ export default function AdminEvents() {
   const [ttNoMax, setTtNoMax] = useState(false);
   const [ttKind, setTtKind] = useState<"child" | "adult">("child");
   const [editingTicketId, setEditingTicketId] = useState<string | null>(null);
+  const [resendOrderId, setResendOrderId] = useState<string | null>(null);
+  const [resendEmailTo, setResendEmailTo] = useState("");
 
   const visibleTicketTypes = useMemo(() => {
     return ticketTypes.filter((t) => {
@@ -1231,139 +1233,188 @@ export default function AdminEvents() {
                         Export attendees CSV
                       </button>
                     </div>
-                    <div className="overflow-x-auto rounded-xl border border-pinkSoft/60">
-                      <table className="w-full text-left text-sm">
-                        <thead className="bg-pinkSoft/30 text-inkSoft">
-                          <tr>
-                            <th className="py-2.5 px-3 font-medium">Ref</th>
-                            <th className="py-2.5 px-3 font-medium">Buyer</th>
-                            <th className="py-2.5 px-3 font-medium">Tickets</th>
-                            <th className="py-2.5 px-3 font-medium">Consent</th>
-                            <th className="py-2.5 px-3 font-medium">Total</th>
-                            <th className="py-2.5 px-3 font-medium">Status</th>
-                            <th className="py-2.5 px-3 font-medium"> </th>
-                          </tr>
-                        </thead>
-                        <tbody>
-                          {orders.map((o) => (
-                            <tr
-                              key={o.id}
-                              className="border-t border-pinkSoft/40 align-top"
-                            >
-                              <td className="py-2.5 px-3 font-mono text-xs">
-                                {o.order_ref}
-                              </td>
-                              <td className="py-2.5 px-3">
-                                <div>{o.buyer_name}</div>
-                                <div className="text-xs text-inkSoft">{o.email}</div>
-                              </td>
-                              <td className="py-2.5 px-3">
+                    <div className="space-y-3">
+                      {orders.map((o) => (
+                        <div
+                          key={o.id}
+                          className="rounded-2xl border border-pinkSoft/70 bg-white p-4 sm:p-5 shadow-sm"
+                        >
+                          <div className="flex flex-wrap items-start justify-between gap-3">
+                            <div className="min-w-0 space-y-1">
+                              <div className="flex flex-wrap items-center gap-2">
+                                <code className="text-xs sm:text-sm font-mono bg-pinkSoft/25 px-2 py-0.5 rounded">
+                                  {o.order_ref}
+                                </code>
+                                <span className="text-[11px] uppercase tracking-wide font-medium px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-800">
+                                  {o.status}
+                                </span>
+                              </div>
+                              <div className="text-base font-medium text-ink">
+                                {o.buyer_name}
+                              </div>
+                              <div className="text-sm text-inkSoft break-all">
+                                {o.email}
+                              </div>
+                              <div className="text-sm text-ink/80 pt-1">
                                 {o.quantity} child
                                 {(o.adult_quantity ?? 0) > 0
                                   ? ` · ${o.adult_quantity} adult`
                                   : ""}
-                              </td>
-                              <td className="py-2.5 px-3 text-xs">
-                                {o.promo_consent ? "Yes" : "No"}
-                              </td>
-                              <td className="py-2.5 px-3">
+                                <span className="text-inkSoft"> · </span>
                                 {pounds(o.total_pence)}
-                              </td>
-                              <td className="py-2.5 px-3">{o.status}</td>
-                              <td className="py-2.5 px-3">
-                                {o.status === "paid" && (
-                                  <div className="flex flex-col gap-1 items-start">
+                                <span className="text-inkSoft"> · Consent: </span>
+                                {o.promo_consent ? "Yes" : "No"}
+                              </div>
+                            </div>
+                          </div>
+
+                          {o.status === "paid" && (
+                            <div className="mt-4 pt-4 border-t border-pinkSoft/50 space-y-3">
+                              {resendOrderId === o.id ? (
+                                <div className="rounded-xl bg-pinkSoft/20 border border-pinkSoft/60 p-3 space-y-3">
+                                  <p className="text-sm font-medium text-ink">
+                                    Resend ticket email
+                                  </p>
+                                  <p className="text-xs text-inkSoft">
+                                    Defaults to the checkout email. Change it if
+                                    the customer used the wrong address.
+                                  </p>
+                                  <label className="block text-sm">
+                                    <span className="font-medium text-ink">
+                                      Send to
+                                    </span>
+                                    <input
+                                      type="email"
+                                      className="input-magical mt-1"
+                                      value={resendEmailTo}
+                                      onChange={(e) =>
+                                        setResendEmailTo(e.target.value)
+                                      }
+                                      placeholder={o.email}
+                                      autoComplete="email"
+                                    />
+                                  </label>
+                                  <div className="flex flex-wrap gap-2">
                                     <button
                                       type="button"
-                                      className="text-xs text-pinkDeep underline"
+                                      className="btn-primary text-sm"
                                       disabled={busy}
                                       onClick={() =>
                                         void run(async () => {
+                                          const to =
+                                            resendEmailTo.trim() || o.email;
                                           const j = await postAction({
                                             action: "resendOrderEmails",
                                             orderId: o.id,
+                                            toEmail: to,
                                           });
                                           if (j) {
+                                            setResendOrderId(null);
+                                            setResendEmailTo("");
                                             showFlash(
                                               "ok",
-                                              `Confirmation emailed to ${o.email}`
+                                              `Tickets emailed to ${j.emailed || to}`
                                             );
                                           }
                                         })
                                       }
                                     >
-                                      Resend email
+                                      Send tickets
                                     </button>
                                     <button
                                       type="button"
-                                      className="text-xs text-red-700 underline"
-                                      disabled={busy}
-                                      onClick={() =>
-                                        void run(async () => {
-                                          if (
-                                            !window.confirm(
-                                              `Remove ${o.order_ref} and free those tickets?\n\nThis does not refund in Stripe — do that separately if needed.`
-                                            )
-                                          ) {
-                                            return;
-                                          }
-                                          const j = await postAction({
-                                            action: "cancelOrder",
-                                            orderId: o.id,
-                                          });
-                                          if (j) {
-                                            await loadDetail(selectedId);
-                                            void loadList();
-                                            showFlash(
-                                              "ok",
-                                              "Order removed — tickets available again"
-                                            );
-                                          }
-                                        })
-                                      }
+                                      className="btn-secondary text-sm"
+                                      onClick={() => {
+                                        setResendOrderId(null);
+                                        setResendEmailTo("");
+                                      }}
                                     >
-                                      Remove / free tickets
-                                    </button>
-                                    <button
-                                      type="button"
-                                      className="text-xs text-pinkDeep underline"
-                                      disabled={busy}
-                                      onClick={() =>
-                                        void run(async () => {
-                                          if (
-                                            !window.confirm(
-                                              `Mark ${o.order_ref} as refunded?`
-                                            )
-                                          ) {
-                                            return;
-                                          }
-                                          const j = await postAction({
-                                            action: "markOrderRefunded",
-                                            orderId: o.id,
-                                          });
-                                          if (j) {
-                                            await loadDetail(selectedId);
-                                            void loadList();
-                                            showFlash(
-                                              "ok",
-                                              "Order marked refunded"
-                                            );
-                                          }
-                                        })
-                                      }
-                                    >
-                                      Mark refunded
+                                      Cancel
                                     </button>
                                   </div>
-                                )}
-                              </td>
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
+                                </div>
+                              ) : (
+                                <div className="flex flex-wrap gap-2">
+                                  <button
+                                    type="button"
+                                    className="btn-secondary text-sm"
+                                    disabled={busy}
+                                    onClick={() => {
+                                      setResendOrderId(o.id);
+                                      setResendEmailTo(o.email);
+                                    }}
+                                  >
+                                    Resend email
+                                  </button>
+                                  <button
+                                    type="button"
+                                    className="btn-secondary text-sm text-red-800 border-red-200"
+                                    disabled={busy}
+                                    onClick={() =>
+                                      void run(async () => {
+                                        if (
+                                          !window.confirm(
+                                            `Remove ${o.order_ref} and free those tickets?\n\nThis does not refund in Stripe — do that separately if needed.`
+                                          )
+                                        ) {
+                                          return;
+                                        }
+                                        const j = await postAction({
+                                          action: "cancelOrder",
+                                          orderId: o.id,
+                                        });
+                                        if (j) {
+                                          await loadDetail(selectedId);
+                                          void loadList();
+                                          showFlash(
+                                            "ok",
+                                            "Order removed — tickets available again"
+                                          );
+                                        }
+                                      })
+                                    }
+                                  >
+                                    Remove / free tickets
+                                  </button>
+                                  <button
+                                    type="button"
+                                    className="btn-secondary text-sm"
+                                    disabled={busy}
+                                    onClick={() =>
+                                      void run(async () => {
+                                        if (
+                                          !window.confirm(
+                                            `Mark ${o.order_ref} as refunded?`
+                                          )
+                                        ) {
+                                          return;
+                                        }
+                                        const j = await postAction({
+                                          action: "markOrderRefunded",
+                                          orderId: o.id,
+                                        });
+                                        if (j) {
+                                          await loadDetail(selectedId);
+                                          void loadList();
+                                          showFlash(
+                                            "ok",
+                                            "Order marked refunded"
+                                          );
+                                        }
+                                      })
+                                    }
+                                  >
+                                    Mark refunded
+                                  </button>
+                                </div>
+                              )}
+                            </div>
+                          )}
+                        </div>
+                      ))}
                       {orders.length === 0 && (
-                        <p className="text-sm text-inkSoft px-4 py-6">
-                          No orders yet.
+                        <p className="text-sm text-inkSoft px-1 py-6">
+                          No paid orders yet.
                         </p>
                       )}
                     </div>
