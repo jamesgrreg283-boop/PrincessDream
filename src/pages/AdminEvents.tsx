@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState, useTransition } from "react";
 import { Link } from "react-router-dom";
 import SEO from "../components/SEO";
 import PageHeader from "../components/PageHeader";
@@ -32,6 +32,7 @@ type TicketType = {
   max_per_order: number;
   remaining?: number;
   active: boolean;
+  kind?: string;
 };
 
 type OrderRow = {
@@ -230,6 +231,8 @@ export default function AdminEvents() {
     null
   );
   const [busy, setBusy] = useState(false);
+  const [loadingId, setLoadingId] = useState<string | null>(null);
+  const [isPending, startTransition] = useTransition();
   const [listError, setListError] = useState<string | null>(null);
 
   const [checkInRef, setCheckInRef] = useState("");
@@ -264,29 +267,36 @@ export default function AdminEvents() {
   }, []);
 
   const loadDetail = useCallback(async (id: string) => {
-    const r = await fetch(
-      `${origin()}/api/admin/events?id=${encodeURIComponent(id)}`,
-      fetchOpts
-    );
-    if (r.status === 401) {
-      setAuthed(false);
-      return;
+    setLoadingId(id);
+    try {
+      const r = await fetch(
+        `${origin()}/api/admin/events?id=${encodeURIComponent(id)}`,
+        fetchOpts
+      );
+      if (r.status === 401) {
+        setAuthed(false);
+        return;
+      }
+      if (!r.ok) {
+        const j = await r.json().catch(() => ({}));
+        showFlash("err", j.error || "Could not load event");
+        return;
+      }
+      const j = await r.json();
+      startTransition(() => {
+        setSelectedId(id);
+        setForm(formFromEvent(j.event));
+        setEventStatus(String(j.event.status || "draft"));
+        setTicketTypes(j.ticketTypes ?? []);
+        setOrders(j.orders ?? []);
+        setTickets(j.tickets ?? []);
+        setExpenses(j.expenses ?? []);
+        setFinance(j.finance ?? null);
+        setEditingTicketId(null);
+      });
+    } finally {
+      setLoadingId(null);
     }
-    if (!r.ok) {
-      const j = await r.json().catch(() => ({}));
-      showFlash("err", j.error || "Could not load event");
-      return;
-    }
-    const j = await r.json();
-    setSelectedId(id);
-    setForm(formFromEvent(j.event));
-    setEventStatus(String(j.event.status || "draft"));
-    setTicketTypes(j.ticketTypes ?? []);
-    setOrders(j.orders ?? []);
-    setTickets(j.tickets ?? []);
-    setExpenses(j.expenses ?? []);
-    setFinance(j.finance ?? null);
-    setEditingTicketId(null);
   }, [showFlash]);
 
   useEffect(() => {
@@ -363,6 +373,12 @@ export default function AdminEvents() {
     } finally {
       setBusy(false);
     }
+  };
+
+  const selectEvent = (id: string) => {
+    if (loadingId === id) return;
+    setTab("details");
+    void loadDetail(id);
   };
 
   const startNew = () => {
@@ -554,18 +570,13 @@ export default function AdminEvents() {
                   <li key={ev.id}>
                     <button
                       type="button"
-                      disabled={busy}
-                      onClick={() =>
-                        void run(async () => {
-                          setTab("details");
-                          await loadDetail(ev.id);
-                        })
-                      }
+                      disabled={loadingId === ev.id}
+                      onClick={() => selectEvent(ev.id)}
                       className={`w-full text-left rounded-xl px-3 py-2.5 text-sm border transition-colors ${
                         selectedId === ev.id
                           ? "border-pinkDeep bg-white shadow-soft"
                           : "border-transparent bg-white/60 hover:bg-white"
-                      }`}
+                      } ${loadingId === ev.id || (isPending && selectedId === ev.id) ? "opacity-70" : ""}`}
                     >
                       <div className="font-medium text-ink leading-snug">
                         {ev.title}
@@ -720,80 +731,6 @@ export default function AdminEvents() {
                       onChange={(v) => setForm({ ...form, activitiesText: v })}
                       rows={6}
                     />
-                    <Area
-                      label="Adult admission notes"
-                      value={form.adultAdmissionNotes}
-                      onChange={(v) => setForm({ ...form, adultAdmissionNotes: v })}
-                      rows={2}
-                    />
-                    <label className="flex items-center gap-2 text-sm text-ink">
-                      <input
-                        type="checkbox"
-                        checked={form.adultsRequired}
-                        onChange={(e) =>
-                          setForm({ ...form, adultsRequired: e.target.checked })
-                        }
-                      />
-                      Accompanying adults required to stay
-                    </label>
-
-                    <label className="flex items-center gap-2 text-sm text-ink">
-                      <input
-                        type="checkbox"
-                        checked={form.babiesComeFree}
-                        onChange={(e) =>
-                          setForm({ ...form, babiesComeFree: e.target.checked })
-                        }
-                      />
-                      Babies come free (shown on the public event page)
-                    </label>
-
-                    <div className="rounded-xl border border-pinkSoft/60 bg-pinkSoft/15 p-4 space-y-3">
-                      <label className="flex items-center gap-2 text-sm font-medium text-ink">
-                        <input
-                          type="checkbox"
-                          checked={form.adultTicketsEnabled}
-                          onChange={(e) =>
-                            setForm({
-                              ...form,
-                              adultTicketsEnabled: e.target.checked,
-                            })
-                          }
-                        />
-                        Sell adult tickets (charge per adult)
-                      </label>
-                      <div className="grid sm:grid-cols-3 gap-3">
-                        <Field
-                          label="Adult price (£)"
-                          value={form.adultPriceGbp}
-                          onChange={(v) =>
-                            setForm({ ...form, adultPriceGbp: v })
-                          }
-                          placeholder="e.g. 5"
-                        />
-                        <Field
-                          label="Adult capacity (hidden from public)"
-                          value={form.adultCapacity}
-                          onChange={(v) =>
-                            setForm({ ...form, adultCapacity: v })
-                          }
-                          placeholder="e.g. 40"
-                          hint="Enforced at checkout — not shown to customers"
-                        />
-                        <Field
-                          label="Max adults / order"
-                          value={form.adultMaxPerOrder}
-                          onChange={(v) =>
-                            setForm({ ...form, adultMaxPerOrder: v })
-                          }
-                        />
-                      </div>
-                      <p className="text-xs text-inkSoft">
-                        Customers see price and max per order only — not how many
-                        adult tickets are left. Save after updating.
-                      </p>
-                    </div>
-
                     <Area
                       label="Terms"
                       value={form.terms}
@@ -966,7 +903,90 @@ export default function AdminEvents() {
                 )}
 
                 {selectedId && tab === "tickets" && (
-                  <div className="space-y-4">
+                  <div className="space-y-5">
+                    <div className="rounded-xl border border-pinkSoft/60 bg-pinkSoft/15 p-4 space-y-3">
+                      <h3 className="text-sm font-semibold text-ink">
+                        Admission rules
+                      </h3>
+                      <label className="flex items-center gap-2 text-sm text-ink">
+                        <input
+                          type="checkbox"
+                          checked={form.adultsRequired}
+                          onChange={(e) =>
+                            setForm({ ...form, adultsRequired: e.target.checked })
+                          }
+                        />
+                        Accompanying adults required to stay
+                      </label>
+                      <label className="flex items-center gap-2 text-sm text-ink">
+                        <input
+                          type="checkbox"
+                          checked={form.babiesComeFree}
+                          onChange={(e) =>
+                            setForm({ ...form, babiesComeFree: e.target.checked })
+                          }
+                        />
+                        Babies come free (shown on the public event page)
+                      </label>
+                      <label className="flex items-center gap-2 text-sm font-medium text-ink">
+                        <input
+                          type="checkbox"
+                          checked={form.adultTicketsEnabled}
+                          onChange={(e) =>
+                            setForm({
+                              ...form,
+                              adultTicketsEnabled: e.target.checked,
+                            })
+                          }
+                        />
+                        Sell adult tickets (charge per adult)
+                      </label>
+                      {form.adultTicketsEnabled && (
+                        <div className="grid sm:grid-cols-3 gap-3 pt-1">
+                          <Field
+                            label="Adult price (£)"
+                            value={form.adultPriceGbp}
+                            onChange={(v) =>
+                              setForm({ ...form, adultPriceGbp: v })
+                            }
+                            placeholder="e.g. 5"
+                          />
+                          <Field
+                            label="Adult capacity (hidden)"
+                            value={form.adultCapacity}
+                            onChange={(v) =>
+                              setForm({ ...form, adultCapacity: v })
+                            }
+                            placeholder="e.g. 60"
+                            hint="Not shown to customers"
+                          />
+                          <Field
+                            label="Max adults / order"
+                            value={form.adultMaxPerOrder}
+                            onChange={(v) =>
+                              setForm({ ...form, adultMaxPerOrder: v })
+                            }
+                          />
+                        </div>
+                      )}
+                      <Area
+                        label="Adult admission notes"
+                        value={form.adultAdmissionNotes}
+                        onChange={(v) =>
+                          setForm({ ...form, adultAdmissionNotes: v })
+                        }
+                        rows={2}
+                      />
+                      <button
+                        type="button"
+                        className="btn-secondary text-sm"
+                        disabled={busy}
+                        onClick={() => void saveEvent()}
+                      >
+                        Save ticket settings
+                      </button>
+                    </div>
+
                     <ul className="divide-y divide-pinkSoft/50 rounded-xl border border-pinkSoft/60 overflow-hidden">
                       {ticketTypes.map((t) => (
                         <li
@@ -974,25 +994,64 @@ export default function AdminEvents() {
                           className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 bg-white text-sm"
                         >
                           <div>
-                            <div className="font-medium text-ink">{t.name}</div>
+                            <div className="font-medium text-ink">
+                              {t.name}
+                              {(t.kind || "child") === "adult" ? (
+                                <span className="ml-2 text-[10px] uppercase tracking-wide text-inkSoft">
+                                  adult
+                                </span>
+                              ) : null}
+                            </div>
                             <div className="text-xs text-inkSoft mt-0.5">
                               {pounds(t.price_pence)} · capacity {t.capacity} ·{" "}
                               {t.remaining ?? "?"} left · max {t.max_per_order}/order
                             </div>
                           </div>
-                          <button
-                            type="button"
-                            className="text-xs font-medium text-pinkDeep underline"
-                            onClick={() => {
-                              setEditingTicketId(t.id);
-                              setTtName(t.name);
-                              setTtPrice(String(t.price_pence / 100));
-                              setTtCapacity(String(t.capacity));
-                              setTtMax(String(t.max_per_order));
-                            }}
-                          >
-                            Edit
-                          </button>
+                          <div className="flex gap-3">
+                            <button
+                              type="button"
+                              className="text-xs font-medium text-pinkDeep underline"
+                              onClick={() => {
+                                setEditingTicketId(t.id);
+                                setTtName(t.name);
+                                setTtPrice(String(t.price_pence / 100));
+                                setTtCapacity(String(t.capacity));
+                                setTtMax(String(t.max_per_order));
+                              }}
+                            >
+                              Edit
+                            </button>
+                            <button
+                              type="button"
+                              className="text-xs font-medium text-red-700 underline"
+                              disabled={busy}
+                              onClick={() =>
+                                void run(async () => {
+                                  if (
+                                    !window.confirm(
+                                      `Delete “${t.name}”? This cannot be undone if unused.`
+                                    )
+                                  ) {
+                                    return;
+                                  }
+                                  const j = await postAction({
+                                    action: "deleteTicketType",
+                                    id: t.id,
+                                  });
+                                  if (j) {
+                                    if (editingTicketId === t.id) {
+                                      setEditingTicketId(null);
+                                    }
+                                    await loadDetail(selectedId);
+                                    void loadList();
+                                    showFlash("ok", "Ticket type deleted");
+                                  }
+                                })
+                              }
+                            >
+                              Delete
+                            </button>
+                          </div>
                         </li>
                       ))}
                       {ticketTypes.length === 0 && (
@@ -1035,6 +1094,7 @@ export default function AdminEvents() {
                           disabled={busy}
                           onClick={() =>
                             void run(async () => {
+                              const wasEdit = Boolean(editingTicketId);
                               const j = await postAction({
                                 action: "upsertTicketType",
                                 id: editingTicketId || undefined,
@@ -1054,10 +1114,10 @@ export default function AdminEvents() {
                                 setTtCapacity("40");
                                 setTtMax("6");
                                 await loadDetail(selectedId);
-                                await loadList();
+                                void loadList();
                                 showFlash(
                                   "ok",
-                                  editingTicketId
+                                  wasEdit
                                     ? "Ticket type updated"
                                     : "Ticket type added"
                                 );

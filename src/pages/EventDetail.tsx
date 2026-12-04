@@ -3,7 +3,6 @@ import { Link, useParams, useSearchParams } from "react-router-dom";
 import { motion } from "framer-motion";
 import SEO from "../components/SEO";
 import Sparkles from "../components/Sparkles";
-import EventHeroBanner from "../components/EventHeroBanner";
 import { SITE, absoluteSiteUrl } from "../data/site";
 
 type TicketType = {
@@ -291,21 +290,42 @@ export default function EventDetail() {
         schema={eventSchema}
       />
 
-      <EventHeroBanner
-        title={event.title}
-        bannerImageUrl={event.bannerImageUrl}
-        availabilityLabel={event.availabilityLabel}
-        eventDateLabel={event.eventDateLabel}
-        startTimeLabel={event.startTimeLabel}
-        endTimeLabel={event.endTimeLabel}
-        locationCity={event.locationCity}
-        venueName={event.venueName}
-      />
+      {event.bannerImageUrl ? (
+        <section className="relative overflow-hidden bg-white">
+          <div className="relative min-h-[36vh] sm:min-h-[44vh]">
+            <img
+              src={event.bannerImageUrl}
+              alt=""
+              className="absolute inset-0 w-full h-full object-cover"
+            />
+          </div>
+        </section>
+      ) : null}
 
       <section className="section-pad bg-white relative overflow-hidden">
         <Sparkles count={18} variant="gold" className="opacity-30" />
         <div className="container-px max-w-6xl mx-auto grid lg:grid-cols-[1.2fr_0.8fr] gap-10 lg:gap-14 relative z-10">
           <div className="space-y-10">
+            <div>
+              <p className="text-xs uppercase tracking-[0.2em] text-pinkDeep font-medium">
+                {event.availabilityLabel}
+              </p>
+              <h1 className="heading-display text-3xl sm:text-4xl lg:text-5xl mt-2 text-ink">
+                {event.title}
+              </h1>
+              <p className="mt-3 text-inkSoft text-base sm:text-lg max-w-2xl">
+                {event.eventDateLabel}
+                {event.startTimeLabel !== "Time TBC"
+                  ? ` · ${event.startTimeLabel}`
+                  : ""}
+                {event.endTimeLabel !== "Time TBC"
+                  ? ` – ${event.endTimeLabel}`
+                  : ""}
+                {" · "}
+                {event.venueName || event.locationCity}
+              </p>
+            </div>
+
             {canceled && (
               <p className="text-sm text-amber-900 bg-amber-50 border border-amber-100 rounded-xl px-4 py-3">
                 Checkout was cancelled. Your tickets were not charged — you can try again below.

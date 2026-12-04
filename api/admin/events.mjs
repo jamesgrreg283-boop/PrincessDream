@@ -107,35 +107,36 @@ async function handleGet(req, res, supabase) {
     }
     if (!event) return res.status(404).json({ error: "Not found" });
 
-    const { data: ticketTypes } = await supabase
-      .from("event_ticket_types")
-      .select("*")
-      .eq("event_id", event.id)
-      .order("sort_order", { ascending: true });
+    const [{ data: ticketTypes }, { data: orders }, { data: tickets }, { data: expenses }] =
+      await Promise.all([
+        supabase
+          .from("event_ticket_types")
+          .select("*")
+          .eq("event_id", event.id)
+          .order("sort_order", { ascending: true }),
+        supabase
+          .from("event_orders")
+          .select("*")
+          .eq("event_id", event.id)
+          .order("created_at", { ascending: false }),
+        supabase
+          .from("event_tickets")
+          .select("*")
+          .eq("event_id", event.id)
+          .order("ticket_ref", { ascending: true }),
+        supabase
+          .from("event_expenses")
+          .select("*")
+          .eq("event_id", event.id)
+          .order("created_at", { ascending: false }),
+      ]);
 
-    const typesWithAvail = [];
-    for (const t of ticketTypes ?? []) {
-      const avail = await getTicketTypeAvailability(supabase, t);
-      typesWithAvail.push({ ...t, ...avail });
-    }
-
-    const { data: orders } = await supabase
-      .from("event_orders")
-      .select("*")
-      .eq("event_id", event.id)
-      .order("created_at", { ascending: false });
-
-    const { data: tickets } = await supabase
-      .from("event_tickets")
-      .select("*")
-      .eq("event_id", event.id)
-      .order("ticket_ref", { ascending: true });
-
-    const { data: expenses } = await supabase
-      .from("event_expenses")
-      .select("*")
-      .eq("event_id", event.id)
-      .order("created_at", { ascending: false });
+    const typesWithAvail = await Promise.all(
+      (ticketTypes ?? []).map(async (t) => {
+        const avail = await getTicketTypeAvailability(supabase, t);
+        return { ...t, ...avail };
+      })
+    );
 
     const finance = computeFinance(orders ?? [], expenses ?? []);
 
@@ -149,52 +150,59 @@ async function handleGet(req, res, supabase) {
     });
   }
 
-  const { data: events, error } = await supabase
-    .from("events")
-    .select("*")
-    .order("event_date", { ascending: false });
+  const [{ data: events, error }, { data: allTypes }, { data: allOrders }] =
+    await Promise.all([
+      supabase.from("events").select("*").order("event_date", { ascending: false }),
+      supabase.from("event_ticket_types").select("id, event_id, capacity, kind"),
+      supabase
+        .from("event_orders")
+        .select("event_id, ticket_type_id, quantity, adult_quantity, total_pence, refund_pence, status, hold_expires_at"),
+    ]);
 
   if (error) {
     console.error(error);
     return res.status(500).json({ error: "Could not load events" });
   }
 
-  const summary = [];
-  for (const event of events ?? []) {
-    const { data: types } = await supabase
-      .from("event_ticket_types")
-      .select("*")
-      .eq("event_id", event.id);
+  const now = new Date();
+  const summary = (events ?? []).map((event) => {
+    const types = (allTypes ?? []).filter((t) => t.event_id === event.id);
+    const eventOrders = (allOrders ?? []).filter((o) => o.event_id === event.id);
 
-    let remaining = 0;
     let capacity = 0;
-    for (const t of types ?? []) {
-      const avail = await getTicketTypeAvailability(supabase, t);
-      remaining += avail.remaining;
-      capacity += avail.capacity;
+    let committed = 0;
+    for (const t of types) {
+      if ((t.kind || "child") === "adult") continue;
+      capacity += Number(t.capacity) || 0;
+      for (const o of eventOrders) {
+        if (o.ticket_type_id !== t.id) continue;
+        if (o.status === "paid") committed += Number(o.quantity) || 0;
+        else if (
+          o.status === "pending" &&
+          (!o.hold_expires_at || new Date(o.hold_expires_at) > now)
+        ) {
+          committed += Number(o.quantity) || 0;
+        }
+      }
     }
-
-    const { data: paidOrders } = await supabase
-      .from("event_orders")
-      .select("total_pence, refund_pence, status")
-      .eq("event_id", event.id)
-      .in("status", ["paid", "refunded"]);
 
     let revenue = 0;
     let refunds = 0;
-    for (const o of paidOrders ?? []) {
+    for (const o of eventOrders) {
       if (o.status === "paid") revenue += Number(o.total_pence) || 0;
-      refunds += Number(o.refund_pence) || 0;
+      if (o.status === "paid" || o.status === "refunded") {
+        refunds += Number(o.refund_pence) || 0;
+      }
     }
 
-    summary.push({
+    return {
       ...event,
-      ticketsRemaining: remaining,
+      ticketsRemaining: Math.max(0, capacity - committed),
       ticketCapacity: capacity,
       paidRevenuePence: revenue,
       refundPence: refunds,
-    });
-  }
+    };
+  });
 
   return res.status(200).json({ events: summary });
 }
@@ -296,6 +304,8 @@ async function handlePost(res, supabase, body) {
       return deleteEvent(res, supabase, body);
     case "upsertTicketType":
       return upsertTicketType(res, supabase, body);
+    case "deleteTicketType":
+      return deleteTicketType(res, supabase, body);
     case "addExpense":
       return addExpense(res, supabase, body);
     case "deleteExpense":
@@ -656,6 +666,7 @@ async function upsertTicketType(res, supabase, body) {
     max_per_order: Math.max(1, Math.round(Number(body.maxPerOrder) || 6)),
     sort_order: Math.round(Number(body.sortOrder) || 0),
     active: body.active !== false,
+    kind: body.kind === "adult" ? "adult" : "child",
   };
 
   if (body.id) {
@@ -682,6 +693,58 @@ async function upsertTicketType(res, supabase, body) {
     return res.status(500).json({ error: "Could not create ticket type" });
   }
   return res.status(200).json({ ticketType: data });
+}
+
+async function deleteTicketType(res, supabase, body) {
+  const id = String(body.id || "").trim();
+  if (!id) return res.status(400).json({ error: "Missing id" });
+
+  const { data: paid } = await supabase
+    .from("event_orders")
+    .select("id")
+    .eq("ticket_type_id", id)
+    .in("status", ["paid", "refunded"])
+    .limit(1);
+
+  if (paid?.length) {
+    return res.status(400).json({
+      error:
+        "Cannot delete a ticket type that has paid orders. Deactivate it instead or leave it unused.",
+    });
+  }
+
+  const { data: liveTickets } = await supabase
+    .from("event_tickets")
+    .select("id")
+    .eq("ticket_type_id", id)
+    .in("status", ["valid", "used"])
+    .limit(1);
+
+  if (liveTickets?.length) {
+    return res.status(400).json({
+      error: "Cannot delete a ticket type with issued tickets.",
+    });
+  }
+
+  await supabase
+    .from("event_tickets")
+    .delete()
+    .eq("ticket_type_id", id)
+    .in("status", ["reserved", "cancelled"]);
+
+  // Clear pending/expired orders that only reference this type
+  await supabase
+    .from("event_orders")
+    .delete()
+    .eq("ticket_type_id", id)
+    .in("status", ["pending", "expired", "cancelled"]);
+
+  const { error } = await supabase.from("event_ticket_types").delete().eq("id", id);
+  if (error) {
+    console.error(error);
+    return res.status(500).json({ error: "Could not delete ticket type" });
+  }
+  return res.status(200).json({ ok: true, deletedId: id });
 }
 
 async function addExpense(res, supabase, body) {
