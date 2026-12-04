@@ -29,7 +29,7 @@ type TicketType = {
   description: string | null;
   price_pence: number;
   capacity: number;
-  max_per_order: number;
+  max_per_order: number | null;
   remaining?: number;
   active: boolean;
   kind?: string;
@@ -94,6 +94,7 @@ type EventForm = {
   adultPriceGbp: string;
   adultCapacity: string;
   adultMaxPerOrder: string;
+  adultNoMax: boolean;
   activitiesText: string;
   terms: string;
   cancellationPolicy: string;
@@ -121,6 +122,7 @@ const emptyForm = (): EventForm => ({
   adultPriceGbp: "",
   adultCapacity: "",
   adultMaxPerOrder: "6",
+  adultNoMax: false,
   activitiesText: "",
   terms: "",
   cancellationPolicy: "Tickets are not refundable.",
@@ -158,7 +160,11 @@ function formFromEvent(e: Record<string, unknown>): EventForm {
       e.adult_capacity != null && e.adult_capacity !== ""
         ? String(e.adult_capacity)
         : "",
-    adultMaxPerOrder: String(e.adult_max_per_order ?? 6),
+    adultMaxPerOrder:
+      e.adult_max_per_order == null || e.adult_max_per_order === ""
+        ? "6"
+        : String(e.adult_max_per_order),
+    adultNoMax: e.adult_max_per_order == null || e.adult_max_per_order === "",
     activitiesText: acts.join("\n"),
     terms: String(e.terms ?? ""),
     cancellationPolicy: String(e.cancellation_policy ?? ""),
@@ -184,13 +190,8 @@ function payloadFromForm(f: EventForm) {
     adultAdmissionNotes: f.adultAdmissionNotes.trim() || null,
     babiesComeFree: f.babiesComeFree,
     adultTicketsEnabled: f.adultTicketsEnabled,
-    adultPricePence: f.adultPriceGbp.trim()
-      ? Math.round(Number(f.adultPriceGbp) * 100)
-      : null,
-    adultCapacity: f.adultCapacity.trim()
-      ? Math.round(Number(f.adultCapacity) || 0)
-      : null,
-    adultMaxPerOrder: Math.max(1, Math.round(Number(f.adultMaxPerOrder) || 6)),
+    // Adult price/capacity/max are edited on the Adult ticket type row —
+    // don't overwrite them when saving admission checkboxes.
     activities: f.activitiesText
       .split("\n")
       .map((s) => s.trim())
@@ -242,7 +243,28 @@ export default function AdminEvents() {
   const [ttPrice, setTtPrice] = useState("20");
   const [ttCapacity, setTtCapacity] = useState("40");
   const [ttMax, setTtMax] = useState("6");
+  const [ttNoMax, setTtNoMax] = useState(false);
+  const [ttKind, setTtKind] = useState<"child" | "adult">("child");
   const [editingTicketId, setEditingTicketId] = useState<string | null>(null);
+
+  const visibleTicketTypes = useMemo(() => {
+    return ticketTypes.filter((t) => {
+      if ((t.kind || "child") === "adult") {
+        return form.adultTicketsEnabled || t.active;
+      }
+      return true;
+    });
+  }, [ticketTypes, form.adultTicketsEnabled]);
+
+  const resetTicketForm = () => {
+    setEditingTicketId(null);
+    setTtName("Child ticket");
+    setTtPrice("20");
+    setTtCapacity("40");
+    setTtMax("6");
+    setTtNoMax(false);
+    setTtKind("child");
+  };
 
   const canPublish = Boolean(form.venueName.trim() && form.startTime.trim());
 
@@ -941,34 +963,6 @@ export default function AdminEvents() {
                         />
                         Sell adult tickets (charge per adult)
                       </label>
-                      {form.adultTicketsEnabled && (
-                        <div className="grid sm:grid-cols-3 gap-3 pt-1">
-                          <Field
-                            label="Adult price (£)"
-                            value={form.adultPriceGbp}
-                            onChange={(v) =>
-                              setForm({ ...form, adultPriceGbp: v })
-                            }
-                            placeholder="e.g. 5"
-                          />
-                          <Field
-                            label="Adult capacity (hidden)"
-                            value={form.adultCapacity}
-                            onChange={(v) =>
-                              setForm({ ...form, adultCapacity: v })
-                            }
-                            placeholder="e.g. 60"
-                            hint="Not shown to customers"
-                          />
-                          <Field
-                            label="Max adults / order"
-                            value={form.adultMaxPerOrder}
-                            onChange={(v) =>
-                              setForm({ ...form, adultMaxPerOrder: v })
-                            }
-                          />
-                        </div>
-                      )}
                       <Area
                         label="Adult admission notes"
                         value={form.adultAdmissionNotes}
@@ -983,12 +977,12 @@ export default function AdminEvents() {
                         disabled={busy}
                         onClick={() => void saveEvent()}
                       >
-                        Save ticket settings
+                        Save admission rules
                       </button>
                     </div>
 
                     <ul className="divide-y divide-pinkSoft/50 rounded-xl border border-pinkSoft/60 overflow-hidden">
-                      {ticketTypes.map((t) => (
+                      {visibleTicketTypes.map((t) => (
                         <li
                           key={t.id}
                           className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 bg-white text-sm"
@@ -1004,7 +998,10 @@ export default function AdminEvents() {
                             </div>
                             <div className="text-xs text-inkSoft mt-0.5">
                               {pounds(t.price_pence)} · capacity {t.capacity} ·{" "}
-                              {t.remaining ?? "?"} left · max {t.max_per_order}/order
+                              {t.remaining ?? "?"} left
+                              {t.max_per_order == null
+                                ? " · no max/order"
+                                : ` · max ${t.max_per_order}/order`}
                             </div>
                           </div>
                           <div className="flex gap-3">
@@ -1016,7 +1013,17 @@ export default function AdminEvents() {
                                 setTtName(t.name);
                                 setTtPrice(String(t.price_pence / 100));
                                 setTtCapacity(String(t.capacity));
-                                setTtMax(String(t.max_per_order));
+                                setTtMax(
+                                  t.max_per_order == null
+                                    ? "6"
+                                    : String(t.max_per_order)
+                                );
+                                setTtNoMax(t.max_per_order == null);
+                                setTtKind(
+                                  (t.kind || "child") === "adult"
+                                    ? "adult"
+                                    : "child"
+                                );
                               }}
                             >
                               Edit
@@ -1027,9 +1034,13 @@ export default function AdminEvents() {
                               disabled={busy}
                               onClick={() =>
                                 void run(async () => {
+                                  const isAdult =
+                                    (t.kind || "child") === "adult";
                                   if (
                                     !window.confirm(
-                                      `Delete “${t.name}”? This cannot be undone if unused.`
+                                      isAdult
+                                        ? `Turn off adult tickets (“${t.name}”)?`
+                                        : `Delete “${t.name}”? This cannot be undone if unused.`
                                     )
                                   ) {
                                     return;
@@ -1040,30 +1051,43 @@ export default function AdminEvents() {
                                   });
                                   if (j) {
                                     if (editingTicketId === t.id) {
-                                      setEditingTicketId(null);
+                                      resetTicketForm();
+                                    }
+                                    if (isAdult) {
+                                      setForm((f) => ({
+                                        ...f,
+                                        adultTicketsEnabled: false,
+                                      }));
                                     }
                                     await loadDetail(selectedId);
                                     void loadList();
-                                    showFlash("ok", "Ticket type deleted");
+                                    showFlash(
+                                      "ok",
+                                      isAdult
+                                        ? "Adult tickets turned off"
+                                        : "Ticket type deleted"
+                                    );
                                   }
                                 })
                               }
                             >
-                              Delete
+                              {(t.kind || "child") === "adult"
+                                ? "Turn off"
+                                : "Delete"}
                             </button>
                           </div>
                         </li>
                       ))}
-                      {ticketTypes.length === 0 && (
+                      {visibleTicketTypes.length === 0 && (
                         <li className="px-4 py-6 text-sm text-inkSoft">
-                          No ticket types yet.
+                          No ticket types yet — add one below.
                         </li>
                       )}
                     </ul>
 
                     <div className="rounded-xl bg-pinkSoft/20 p-4 space-y-3">
                       <h3 className="text-sm font-semibold text-ink">
-                        {editingTicketId ? "Edit ticket type" : "Add ticket type"}
+                        {editingTicketId ? "Edit ticket" : "Add ticket"}
                       </h3>
                       <div className="grid sm:grid-cols-2 gap-3">
                         <Field
@@ -1085,8 +1109,41 @@ export default function AdminEvents() {
                           label="Max per order"
                           value={ttMax}
                           onChange={setTtMax}
+                          disabled={ttNoMax}
                         />
                       </div>
+                      <label className="flex items-center gap-2 text-sm text-ink">
+                        <input
+                          type="checkbox"
+                          checked={ttNoMax}
+                          onChange={(e) => setTtNoMax(e.target.checked)}
+                        />
+                        No max per order
+                      </label>
+                      {!editingTicketId && (
+                        <label className="flex items-center gap-2 text-sm text-ink">
+                          <input
+                            type="checkbox"
+                            checked={ttKind === "adult"}
+                            onChange={(e) => {
+                              const adult = e.target.checked;
+                              setTtKind(adult ? "adult" : "child");
+                              if (adult && ttName === "Child ticket") {
+                                setTtName("Adult ticket");
+                              }
+                              if (!adult && ttName === "Adult ticket") {
+                                setTtName("Child ticket");
+                              }
+                            }}
+                          />
+                          This is an adult ticket
+                        </label>
+                      )}
+                      {editingTicketId && ttKind === "adult" && (
+                        <p className="text-xs text-inkSoft">
+                          Saving updates adult checkout price, capacity and max.
+                        </p>
+                      )}
                       <div className="flex flex-wrap gap-2">
                         <button
                           type="button"
@@ -1102,42 +1159,38 @@ export default function AdminEvents() {
                                 name: ttName,
                                 pricePence: Math.round(Number(ttPrice) * 100),
                                 capacity: Math.round(Number(ttCapacity) || 0),
-                                maxPerOrder: Math.max(
-                                  1,
-                                  Math.round(Number(ttMax) || 6)
-                                ),
+                                maxPerOrder: ttNoMax
+                                  ? null
+                                  : Math.max(1, Math.round(Number(ttMax) || 6)),
+                                kind: editingTicketId ? undefined : ttKind,
                               });
                               if (j) {
-                                setEditingTicketId(null);
-                                setTtName("Child ticket");
-                                setTtPrice("20");
-                                setTtCapacity("40");
-                                setTtMax("6");
+                                if (!wasEdit && ttKind === "adult") {
+                                  setForm((f) => ({
+                                    ...f,
+                                    adultTicketsEnabled: true,
+                                  }));
+                                }
+                                resetTicketForm();
                                 await loadDetail(selectedId);
                                 void loadList();
                                 showFlash(
                                   "ok",
                                   wasEdit
-                                    ? "Ticket type updated"
-                                    : "Ticket type added"
+                                    ? "Ticket saved"
+                                    : "Ticket added"
                                 );
                               }
                             })
                           }
                         >
-                          {editingTicketId ? "Update ticket type" : "Add ticket type"}
+                          {editingTicketId ? "Save changes" : "Add ticket"}
                         </button>
                         {editingTicketId && (
                           <button
                             type="button"
                             className="btn-secondary text-sm"
-                            onClick={() => {
-                              setEditingTicketId(null);
-                              setTtName("Child ticket");
-                              setTtPrice("20");
-                              setTtCapacity("40");
-                              setTtMax("6");
-                            }}
+                            onClick={resetTicketForm}
                           >
                             Cancel edit
                           </button>
@@ -1219,32 +1272,89 @@ export default function AdminEvents() {
                               <td className="py-2.5 px-3">{o.status}</td>
                               <td className="py-2.5 px-3">
                                 {o.status === "paid" && (
-                                  <button
-                                    type="button"
-                                    className="text-xs text-pinkDeep underline"
-                                    disabled={busy}
-                                    onClick={() =>
-                                      void run(async () => {
-                                        if (
-                                          !window.confirm(
-                                            `Mark ${o.order_ref} as refunded?`
-                                          )
-                                        ) {
-                                          return;
-                                        }
-                                        const j = await postAction({
-                                          action: "markOrderRefunded",
-                                          orderId: o.id,
-                                        });
-                                        if (j) {
-                                          await loadDetail(selectedId);
-                                          showFlash("ok", "Order marked refunded");
-                                        }
-                                      })
-                                    }
-                                  >
-                                    Mark refunded
-                                  </button>
+                                  <div className="flex flex-col gap-1 items-start">
+                                    <button
+                                      type="button"
+                                      className="text-xs text-pinkDeep underline"
+                                      disabled={busy}
+                                      onClick={() =>
+                                        void run(async () => {
+                                          const j = await postAction({
+                                            action: "resendOrderEmails",
+                                            orderId: o.id,
+                                          });
+                                          if (j) {
+                                            showFlash(
+                                              "ok",
+                                              `Confirmation emailed to ${o.email}`
+                                            );
+                                          }
+                                        })
+                                      }
+                                    >
+                                      Resend email
+                                    </button>
+                                    <button
+                                      type="button"
+                                      className="text-xs text-red-700 underline"
+                                      disabled={busy}
+                                      onClick={() =>
+                                        void run(async () => {
+                                          if (
+                                            !window.confirm(
+                                              `Remove ${o.order_ref} and free those tickets?\n\nThis does not refund in Stripe — do that separately if needed.`
+                                            )
+                                          ) {
+                                            return;
+                                          }
+                                          const j = await postAction({
+                                            action: "cancelOrder",
+                                            orderId: o.id,
+                                          });
+                                          if (j) {
+                                            await loadDetail(selectedId);
+                                            void loadList();
+                                            showFlash(
+                                              "ok",
+                                              "Order removed — tickets available again"
+                                            );
+                                          }
+                                        })
+                                      }
+                                    >
+                                      Remove / free tickets
+                                    </button>
+                                    <button
+                                      type="button"
+                                      className="text-xs text-pinkDeep underline"
+                                      disabled={busy}
+                                      onClick={() =>
+                                        void run(async () => {
+                                          if (
+                                            !window.confirm(
+                                              `Mark ${o.order_ref} as refunded?`
+                                            )
+                                          ) {
+                                            return;
+                                          }
+                                          const j = await postAction({
+                                            action: "markOrderRefunded",
+                                            orderId: o.id,
+                                          });
+                                          if (j) {
+                                            await loadDetail(selectedId);
+                                            void loadList();
+                                            showFlash(
+                                              "ok",
+                                              "Order marked refunded"
+                                            );
+                                          }
+                                        })
+                                      }
+                                    >
+                                      Mark refunded
+                                    </button>
+                                  </div>
                                 )}
                               </td>
                             </tr>
@@ -1457,6 +1567,7 @@ function Field({
   type = "text",
   hint,
   placeholder,
+  disabled = false,
 }: {
   label: string;
   value: string;
@@ -1464,15 +1575,17 @@ function Field({
   type?: string;
   hint?: string;
   placeholder?: string;
+  disabled?: boolean;
 }) {
   return (
-    <label className="block text-sm">
+    <label className={`block text-sm ${disabled ? "opacity-60" : ""}`}>
       <span className="font-medium text-ink">{label}</span>
       <input
         type={type}
         className="input-magical mt-1"
         value={value}
         placeholder={placeholder}
+        disabled={disabled}
         onChange={(e) => onChange(e.target.value)}
       />
       {hint && <span className="block text-[11px] text-inkSoft mt-1">{hint}</span>}

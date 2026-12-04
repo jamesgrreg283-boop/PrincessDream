@@ -60,10 +60,24 @@ ADMIN_EVENT_EMAIL=
 ## Inventory & safety
 
 - Prices and capacity come from the database only (never trusted from the client).
-- Pending orders hold inventory for ~20 minutes (`EVENT_HOLD_MINUTES`).
-- Stale holds expire to `expired`; Stripe session expiry also releases holds.
+- **Only paid orders reduce remaining tickets.** Abandoned Stripe checkouts do not lock seats.
+- Pending checkout rows still expire for cleanup (`EVENT_HOLD_MINUTES`); they no longer affect availability.
 - Checkout uses idempotency keys; webhook marks orders paid once and emails once.
 - RLS enabled with no anon policies — all access via service role on the server.
+
+## Confirmation emails (parents)
+
+After a successful Stripe payment, the webhook automatically emails:
+
+1. **The buyer** (parent) — event details, order summary, child/adult ticket refs
+2. **Admin inbox** — `ADMIN_EVENT_EMAIL` or `ADMIN_BOOKING_EMAIL` / `NOTIFY_EMAIL_TO`
+
+Requires Vercel env:
+
+- `RESEND_API_KEY`
+- `RESEND_FROM_EMAIL` (verified sender/domain in Resend)
+
+You can also **Resend email** from Admin → Events → Orders for any paid order.
 
 ## Publishing checklist
 

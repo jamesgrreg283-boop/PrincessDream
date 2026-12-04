@@ -148,9 +148,13 @@ export default async function handler(req, res) {
     return res.status(400).json({ error: "Invalid ticket type" });
   }
 
-  if (quantity > ticketType.max_per_order) {
+  const childMaxPerOrder =
+    ticketType.max_per_order == null || ticketType.max_per_order === ""
+      ? null
+      : Number(ticketType.max_per_order);
+  if (childMaxPerOrder != null && quantity > childMaxPerOrder) {
     return res.status(400).json({
-      error: `Maximum ${ticketType.max_per_order} child tickets per order`,
+      error: `Maximum ${childMaxPerOrder} child tickets per order`,
     });
   }
 
@@ -172,8 +176,11 @@ export default async function handler(req, res) {
       return res.status(400).json({ error: "Adult tickets are not on sale for this event." });
     }
     adultUnitPrice = Number(event.adult_price_pence) || 0;
-    const maxAdult = Number(event.adult_max_per_order) || 6;
-    if (adultQuantity > maxAdult) {
+    const maxAdult =
+      event.adult_max_per_order == null || event.adult_max_per_order === ""
+        ? null
+        : Number(event.adult_max_per_order);
+    if (maxAdult != null && adultQuantity > maxAdult) {
       return res.status(400).json({
         error: `Maximum ${maxAdult} adult tickets per order`,
       });

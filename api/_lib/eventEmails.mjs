@@ -25,10 +25,48 @@ function primaryContactEmail() {
   );
 }
 
+function purchasedSummary(order) {
+  const childQty = Number(order.quantity) || 0;
+  const adultQty = Number(order.adult_quantity) || 0;
+  const parts = [];
+  if (childQty > 0) {
+    parts.push(`${childQty} child ticket${childQty === 1 ? "" : "s"}`);
+  }
+  if (adultQty > 0) {
+    parts.push(`${adultQty} adult ticket${adultQty === 1 ? "" : "s"}`);
+  }
+  return parts.join(" and ") || "tickets";
+}
+
+function ticketBreakdownHtml(order) {
+  const childQty = Number(order.quantity) || 0;
+  const childUnit = Number(order.unit_price_pence) || 0;
+  const adultQty = Number(order.adult_quantity) || 0;
+  const adultUnit = Number(order.adult_unit_price_pence) || 0;
+  const lines = [];
+  if (childQty > 0) {
+    lines.push(
+      `${childQty} × Child ticket @ ${pounds(childUnit)} = ${pounds(childQty * childUnit)}`
+    );
+  }
+  if (adultQty > 0) {
+    lines.push(
+      `${adultQty} × Adult ticket @ ${pounds(adultUnit)} = ${pounds(adultQty * adultUnit)}`
+    );
+  }
+  lines.push(`<strong>Total paid: ${pounds(order.total_pence)}</strong>`);
+  return lines.map((l) => `<li>${l}</li>`).join("");
+}
+
 /**
- * @param {{ order: object, event: object, tickets: object[] }} opts
+ * @param {{ order: object, event: object, tickets: object[], forceResend?: boolean }} opts
  */
-export async function sendEventTicketConfirmationEmails({ order, event, tickets }) {
+export async function sendEventTicketConfirmationEmails({
+  order,
+  event,
+  tickets,
+  forceResend = false,
+}) {
   const apiKey = process.env.RESEND_API_KEY;
   const from = process.env.RESEND_FROM_EMAIL;
   if (!apiKey) {
@@ -40,8 +78,16 @@ export async function sendEventTicketConfirmationEmails({ order, event, tickets 
 
   const adminInbox = primaryContactEmail();
   const resend = new Resend(apiKey);
+  const idSuffix = forceResend ? `-${Date.now()}` : "";
 
-  const ticketList = (tickets ?? [])
+  const childTickets = (tickets ?? []).filter(
+    (t) => (t.attendee_kind || "child") !== "adult"
+  );
+  const adultTickets = (tickets ?? []).filter(
+    (t) => (t.attendee_kind || "child") === "adult"
+  );
+
+  const childList = childTickets
     .map(
       (t) =>
         `<li><strong>${escapeHtml(t.ticket_ref)}</strong>` +
@@ -51,29 +97,58 @@ export async function sendEventTicketConfirmationEmails({ order, event, tickets 
     )
     .join("");
 
+  const adultList = adultTickets
+    .map(
+      (t) =>
+        `<li><strong>${escapeHtml(t.ticket_ref)}</strong>` +
+        (t.attendee_name ? ` — ${escapeHtml(t.attendee_name)}` : "") +
+        `</li>`
+    )
+    .join("");
+
   const when = `${ukDateLabel(event.event_date)}${
     event.start_time ? `, ${formatTimeLabel(event.start_time)}` : ""
-  }`;
+  }${event.end_time ? ` – ${formatTimeLabel(event.end_time)}` : ""}`;
   const where = [event.venue_name, event.venue_address, event.location_city]
     .filter(Boolean)
     .join(", ");
+
+  const babiesNote = event.babies_come_free
+    ? "<p>Babies come free up to 1 year old.</p>"
+    : "";
+  const adultsNote = event.adults_required
+    ? "<p>Accompanying adults are required to stay for the event.</p>"
+    : "";
+
+  const summary = purchasedSummary(order);
 
   const customerHtml = `
     <div style="font-family:Georgia,serif;color:#2d1b24;line-height:1.5">
       <h1 style="color:#db2777">You're booked!</h1>
       <p>Hi ${escapeHtml(order.buyer_name)},</p>
       <p>Thank you for booking <strong>${escapeHtml(event.title)}</strong> with ${SITE_NAME}.</p>
-      <p><strong>Order:</strong> ${escapeHtml(order.order_ref)}<br/>
-      <strong>When:</strong> ${escapeHtml(when)}<br/>
-      <strong>Where:</strong> ${escapeHtml(where || event.location_city)}<br/>
-      <strong>Tickets:</strong> ${order.quantity} × ${pounds(order.unit_price_pence)} = ${pounds(order.total_pence)}</p>
-      <h2>Your ticket references</h2>
-      <ul>${ticketList}</ul>
-      <p>Please bring this email (or your ticket references) on the day. ${
-        event.adults_required
-          ? "Accompanying adults are required to stay for the event."
+      <p><strong>You purchased:</strong> ${escapeHtml(summary)}</p>
+      <p>
+        <strong>Order:</strong> ${escapeHtml(order.order_ref)}<br/>
+        <strong>When:</strong> ${escapeHtml(when)}<br/>
+        <strong>Where:</strong> ${escapeHtml(where || event.location_city)}
+      </p>
+      <h2>Order summary</h2>
+      <ul>${ticketBreakdownHtml(order)}</ul>
+      ${
+        childList
+          ? `<h2>Child tickets</h2><ul>${childList}</ul>`
           : ""
-      }</p>
+      }
+      ${
+        adultList
+          ? `<h2>Adult tickets</h2><ul>${adultList}</ul>`
+          : ""
+      }
+      <p>Please bring this email (or your ticket references) on the day.</p>
+      ${adultsNote}
+      ${babiesNote}
+      <p><strong>Tickets are not refundable.</strong></p>
       <p>Questions? Email <a href="mailto:${SITE_EMAIL}">${SITE_EMAIL}</a></p>
     </div>
   `;
@@ -83,8 +158,11 @@ export async function sendEventTicketConfirmationEmails({ order, event, tickets 
       <h2>New event ticket order</h2>
       <p><strong>${escapeHtml(event.title)}</strong> · ${escapeHtml(order.order_ref)}</p>
       <p>${escapeHtml(order.buyer_name)} · ${escapeHtml(order.email)} · ${escapeHtml(order.phone)}</p>
-      <p>${order.quantity} tickets · ${pounds(order.total_pence)} paid</p>
-      <ul>${ticketList}</ul>
+      <p><strong>Purchased:</strong> ${escapeHtml(summary)}</p>
+      <ul>${ticketBreakdownHtml(order)}</ul>
+      ${childList ? `<h3>Children</h3><ul>${childList}</ul>` : ""}
+      ${adultList ? `<h3>Adults</h3><ul>${adultList}</ul>` : ""}
+      <p>Promo consent: ${order.promo_consent ? "Yes" : "No"}</p>
     </div>
   `;
 
@@ -100,7 +178,7 @@ export async function sendEventTicketConfirmationEmails({ order, event, tickets 
         subject: `Event order ${order.order_ref} — ${event.title}`,
         html: adminHtml,
       },
-      { idempotencyKey: `event-admin-${order.id}` }
+      { idempotencyKey: `event-admin-${order.id}${idSuffix}` }
     );
   } catch (e) {
     errors.push(String(e?.message || e));
@@ -111,10 +189,10 @@ export async function sendEventTicketConfirmationEmails({ order, event, tickets 
       {
         from,
         to: order.email,
-        subject: `Your tickets — ${event.title} (${order.order_ref})`,
+        subject: `Your tickets (${summary}) — ${event.title}`,
         html: customerHtml,
       },
-      { idempotencyKey: `event-customer-${order.id}` }
+      { idempotencyKey: `event-customer-${order.id}${idSuffix}` }
     );
   } catch (e) {
     errors.push(String(e?.message || e));

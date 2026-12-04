@@ -11,6 +11,7 @@ type Ticket = {
   ticketRef: string;
   attendeeName: string | null;
   attendeeAge: string | null;
+  attendeeKind?: string;
   status: string;
 };
 
@@ -18,6 +19,7 @@ type OrderPayload = {
   status?: string;
   orderRef?: string;
   quantity?: number;
+  adultQuantity?: number;
   totalGbp?: number;
   eventTitle?: string | null;
   eventSlug?: string | null;
@@ -126,13 +128,33 @@ export default function EventSuccess() {
                 {typeof payload.totalGbp === "number"
                   ? ` · £${payload.totalGbp.toFixed(2)}`
                   : ""}
-                {payload.quantity ? ` · ${payload.quantity} ticket(s)` : ""}
+              </p>
+              <p className="text-sm text-ink/80">
+                {[
+                  payload.quantity
+                    ? `${payload.quantity} child ticket${
+                        payload.quantity === 1 ? "" : "s"
+                      }`
+                    : null,
+                  payload.adultQuantity
+                    ? `${payload.adultQuantity} adult ticket${
+                        payload.adultQuantity === 1 ? "" : "s"
+                      }`
+                    : null,
+                ]
+                  .filter(Boolean)
+                  .join(" · ") || "Tickets confirmed"}
               </p>
               {payload.tickets && payload.tickets.length > 0 && (
                 <ul className="text-sm space-y-2">
                   {payload.tickets.map((t) => (
                     <li key={t.ticketRef} className="flex justify-between gap-3">
                       <span>
+                        <span className="text-[11px] uppercase tracking-wide text-inkSoft mr-1.5">
+                          {(t.attendeeKind || "child") === "adult"
+                            ? "Adult"
+                            : "Child"}
+                        </span>
                         {t.attendeeName || "Guest"}
                         {t.attendeeAge ? ` (age ${t.attendeeAge})` : ""}
                       </span>

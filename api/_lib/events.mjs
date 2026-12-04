@@ -47,40 +47,35 @@ export function formatTimeLabel(t) {
   return `${h12}:${String(m || 0).padStart(2, "0")} ${period}`;
 }
 
-/** Count tickets that consume inventory for a ticket type. */
-export async function countCommittedTickets(supabase, ticketTypeId, now = new Date()) {
+/**
+ * Count tickets that consume inventory for a ticket type.
+ * Only paid orders count — abandoned Stripe checkouts must not lock seats.
+ */
+export async function countCommittedTickets(supabase, ticketTypeId) {
   const { data: orders, error } = await supabase
     .from("event_orders")
-    .select("id, status, hold_expires_at, quantity")
+    .select("quantity")
     .eq("ticket_type_id", ticketTypeId)
-    .in("status", ["pending", "paid"]);
+    .eq("status", "paid");
 
   if (error) throw error;
 
   let n = 0;
   for (const o of orders ?? []) {
-    if (o.status === "paid") {
-      n += Number(o.quantity) || 0;
-      continue;
-    }
-    if (o.status === "pending") {
-      if (!o.hold_expires_at || new Date(o.hold_expires_at) > now) {
-        n += Number(o.quantity) || 0;
-      }
-    }
+    n += Number(o.quantity) || 0;
   }
   return n;
 }
 
-export async function getTicketTypeAvailability(supabase, ticketType, now = new Date()) {
-  const committed = await countCommittedTickets(supabase, ticketType.id, now);
+export async function getTicketTypeAvailability(supabase, ticketType) {
+  const committed = await countCommittedTickets(supabase, ticketType.id);
   const capacity = Number(ticketType.capacity) || 0;
   const remaining = Math.max(0, capacity - committed);
   return { committed, capacity, remaining, soldOut: remaining <= 0 };
 }
 
-/** Adult ticket inventory from event_orders.adult_quantity (pending holds + paid). */
-export async function getAdultTicketAvailability(supabase, event, now = new Date()) {
+/** Adult ticket inventory from paid event_orders.adult_quantity only. */
+export async function getAdultTicketAvailability(supabase, event) {
   const capacity = Number(event.adult_capacity) || 0;
   if (!event.adult_tickets_enabled || capacity <= 0) {
     return { committed: 0, capacity: 0, remaining: 0, soldOut: true };
@@ -88,24 +83,15 @@ export async function getAdultTicketAvailability(supabase, event, now = new Date
 
   const { data: orders, error } = await supabase
     .from("event_orders")
-    .select("status, hold_expires_at, adult_quantity")
+    .select("adult_quantity")
     .eq("event_id", event.id)
-    .in("status", ["pending", "paid"]);
+    .eq("status", "paid");
 
   if (error) throw error;
 
   let committed = 0;
   for (const o of orders ?? []) {
-    const q = Number(o.adult_quantity) || 0;
-    if (o.status === "paid") {
-      committed += q;
-      continue;
-    }
-    if (o.status === "pending") {
-      if (!o.hold_expires_at || new Date(o.hold_expires_at) > now) {
-        committed += q;
-      }
-    }
+    committed += Number(o.adult_quantity) || 0;
   }
 
   const remaining = Math.max(0, capacity - committed);
@@ -199,8 +185,11 @@ export function publicEventShape(event, ticketTypes, remaining, adultAvail = nul
     adultTicketsEnabled: adultEnabled,
     adultPricePence: adultEnabled ? adultPrice : null,
     adultPriceGbp: adultEnabled ? Math.round(adultPrice) / 100 : null,
-    // Per-order max is public; remaining capacity stays server-side only.
-    adultMaxPerOrder: Number(event.adult_max_per_order) || 6,
+    // Per-order max is public; null = no max. Remaining capacity stays server-side only.
+    adultMaxPerOrder:
+      event.adult_max_per_order == null || event.adult_max_per_order === ""
+        ? null
+        : Number(event.adult_max_per_order) || null,
     adultSoldOut: adultEnabled ? Boolean(adultAvail?.soldOut) : true,
     activities: Array.isArray(event.activities) ? event.activities : [],
     faqs: Array.isArray(event.faqs) ? event.faqs : [],
@@ -219,7 +208,10 @@ export function publicEventShape(event, ticketTypes, remaining, adultAvail = nul
         pricePence: t.price_pence,
         priceGbp: Math.round(t.price_pence) / 100,
         capacity: t.capacity,
-        maxPerOrder: t.max_per_order,
+        maxPerOrder:
+          t.max_per_order == null || t.max_per_order === ""
+            ? null
+            : Number(t.max_per_order) || null,
         kind: t.kind || "child",
         active: t.active,
         remaining: t.remaining,

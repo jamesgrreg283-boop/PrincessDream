@@ -8,9 +8,14 @@ import {
 } from "../_lib/cors.mjs";
 import {
   expireStaleHolds,
+  getAdultTicketAvailability,
   getTicketTypeAvailability,
   slugifyTitle,
 } from "../_lib/events.mjs";
+import {
+  markEventOrderConfirmationEmailsSent,
+  sendEventTicketConfirmationEmails,
+} from "../_lib/eventEmails.mjs";
 
 function parseBody(req) {
   const b = req.body;
@@ -133,17 +138,23 @@ async function handleGet(req, res, supabase) {
 
     const typesWithAvail = await Promise.all(
       (ticketTypes ?? []).map(async (t) => {
+        if ((t.kind || "child") === "adult") {
+          const avail = await getAdultTicketAvailability(supabase, event);
+          return { ...t, ...avail };
+        }
         const avail = await getTicketTypeAvailability(supabase, t);
         return { ...t, ...avail };
       })
     );
 
     const finance = computeFinance(orders ?? [], expenses ?? []);
+    // Admin Orders tab: paid only (abandoned checkouts stay out of the list)
+    const paidOrders = (orders ?? []).filter((o) => o.status === "paid");
 
     return res.status(200).json({
       event,
       ticketTypes: typesWithAvail,
-      orders: orders ?? [],
+      orders: paidOrders,
       tickets: tickets ?? [],
       expenses: expenses ?? [],
       finance,
@@ -164,7 +175,6 @@ async function handleGet(req, res, supabase) {
     return res.status(500).json({ error: "Could not load events" });
   }
 
-  const now = new Date();
   const summary = (events ?? []).map((event) => {
     const types = (allTypes ?? []).filter((t) => t.event_id === event.id);
     const eventOrders = (allOrders ?? []).filter((o) => o.event_id === event.id);
@@ -176,13 +186,8 @@ async function handleGet(req, res, supabase) {
       capacity += Number(t.capacity) || 0;
       for (const o of eventOrders) {
         if (o.ticket_type_id !== t.id) continue;
+        // Paid only — abandoned checkouts must not reduce remaining
         if (o.status === "paid") committed += Number(o.quantity) || 0;
-        else if (
-          o.status === "pending" &&
-          (!o.hold_expires_at || new Date(o.hold_expires_at) > now)
-        ) {
-          committed += Number(o.quantity) || 0;
-        }
       }
     }
 
@@ -253,9 +258,8 @@ async function exportAttendeesCsv(res, supabase, eventId) {
   const rows = [["ticket_ref", "attendee_name", "attendee_age", "ticket_status", "checked_in_at", "order_ref", "buyer_name", "email", "phone", "order_status"]];
   for (const t of tickets ?? []) {
     const o = t.event_orders || {};
-    if (o.status && !["paid", "pending"].includes(o.status) && t.status === "reserved") {
-      continue;
-    }
+    // Export paid orders only
+    if (o.status !== "paid") continue;
     rows.push([
       t.ticket_ref,
       t.attendee_name ?? "",
@@ -314,6 +318,10 @@ async function handlePost(res, supabase, body) {
       return checkInTicket(res, supabase, body);
     case "markOrderRefunded":
       return markOrderRefunded(res, supabase, body);
+    case "cancelOrder":
+      return cancelOrder(res, supabase, body);
+    case "resendOrderEmails":
+      return resendOrderEmails(res, supabase, body);
     default:
       return res.status(400).json({ error: `Unknown action: ${action}` });
   }
@@ -356,9 +364,16 @@ function eventFieldsFromBody(d) {
       js === "babiesComeFree"
     ) {
       fields[col] = Boolean(d[js]);
-    } else if (js === "durationMinutes" || js === "adultMaxPerOrder") {
+    } else if (js === "durationMinutes") {
       const n = Number(d[js]);
       if (Number.isFinite(n) && n > 0) fields[col] = Math.round(n);
+    } else if (js === "adultMaxPerOrder") {
+      if (d[js] === null || d[js] === "") {
+        fields[col] = null;
+      } else {
+        const n = Number(d[js]);
+        if (Number.isFinite(n) && n >= 1) fields[col] = Math.round(n);
+      }
     } else if (js === "adultPricePence" || js === "adultCapacity") {
       if (d[js] === null || d[js] === "") {
         fields[col] = null;
@@ -427,7 +442,7 @@ async function createEvent(res, supabase, body) {
       description: strOrNull(tt.description),
       price_pence: Math.max(0, Math.round(Number(tt.pricePence) || 0)),
       capacity: Math.max(0, Math.round(Number(tt.capacity) || 0)),
-      max_per_order: Math.max(1, Math.round(Number(tt.maxPerOrder) || 6)),
+      max_per_order: normalizeMaxPerOrder(tt.maxPerOrder, 6),
       sort_order: 0,
       active: true,
       kind: "child",
@@ -479,7 +494,8 @@ async function updateEvent(res, supabase, body) {
   if (
     body.adultTicketsEnabled !== undefined ||
     body.adultPricePence !== undefined ||
-    body.adultCapacity !== undefined
+    body.adultCapacity !== undefined ||
+    body.adultMaxPerOrder !== undefined
   ) {
     await syncAdultTicketType(supabase, data);
   }
@@ -487,11 +503,18 @@ async function updateEvent(res, supabase, body) {
   return res.status(200).json({ event: data });
 }
 
+function normalizeMaxPerOrder(value, fallback = 6) {
+  if (value === null || value === "") return null;
+  if (value === undefined) {
+    return fallback == null ? null : Math.max(1, Math.round(Number(fallback) || 6));
+  }
+  const n = Number(value);
+  if (!Number.isFinite(n) || n < 1) return null;
+  return Math.round(n);
+}
+
 async function syncAdultTicketType(supabase, event) {
   const enabled = Boolean(event.adult_tickets_enabled);
-  const price = Number(event.adult_price_pence) || 0;
-  const capacity = Number(event.adult_capacity) || 0;
-  const maxPer = Number(event.adult_max_per_order) || 6;
 
   const { data: existing } = await supabase
     .from("event_ticket_types")
@@ -500,22 +523,108 @@ async function syncAdultTicketType(supabase, event) {
     .eq("kind", "adult")
     .maybeSingle();
 
+  // Repair: adult rows demoted to kind=child via the ticket-type editor
+  let demoted = null;
+  if (!existing) {
+    const { data: orphans } = await supabase
+      .from("event_ticket_types")
+      .select("*")
+      .eq("event_id", event.id)
+      .eq("kind", "child")
+      .ilike("name", "adult%")
+      .limit(1);
+    demoted = orphans?.[0] || null;
+  }
+
+  const base = existing || demoted;
+
+  if (!enabled) {
+    if (base) {
+      await supabase
+        .from("event_ticket_types")
+        .update({ active: false, kind: "adult" })
+        .eq("id", base.id);
+    }
+    return;
+  }
+
+  // Prefer existing ticket-type values so admin can edit adult price/capacity
+  // in the unified ticket list without separate adult fields.
+  const price =
+    Number(event.adult_price_pence) > 0
+      ? Number(event.adult_price_pence)
+      : Number(base?.price_pence) > 0
+        ? Number(base.price_pence)
+        : 500;
+  const capacity =
+    Number(event.adult_capacity) > 0
+      ? Number(event.adult_capacity)
+      : Number(base?.capacity) > 0
+        ? Number(base.capacity)
+        : 60;
+  const maxPer =
+    event.adult_max_per_order === null
+      ? null
+      : event.adult_max_per_order != null && event.adult_max_per_order !== ""
+        ? normalizeMaxPerOrder(event.adult_max_per_order, null)
+        : base?.max_per_order != null
+          ? base.max_per_order
+          : 6;
+
   const row = {
     event_id: event.id,
-    name: "Adult ticket",
-    description: "Admission for one accompanying adult.",
+    name: base?.name || "Adult ticket",
+    description:
+      base?.description || "Admission for one accompanying adult.",
     price_pence: price,
     capacity: Math.max(0, capacity),
     max_per_order: maxPer,
-    sort_order: 10,
-    active: enabled && capacity > 0,
+    sort_order: base?.sort_order ?? 10,
+    active: capacity > 0,
     kind: "adult",
   };
 
-  if (existing) {
-    await supabase.from("event_ticket_types").update(row).eq("id", existing.id);
+  let adultId = base?.id || null;
+  if (base) {
+    await supabase.from("event_ticket_types").update(row).eq("id", base.id);
+    adultId = base.id;
   } else {
-    await supabase.from("event_ticket_types").insert(row);
+    const { data: inserted } = await supabase
+      .from("event_ticket_types")
+      .insert(row)
+      .select("id")
+      .single();
+    adultId = inserted?.id || null;
+  }
+
+  // Keep event adult_* columns aligned with the ticket type (checkout uses them)
+  await supabase
+    .from("events")
+    .update({
+      adult_price_pence: price,
+      adult_capacity: capacity,
+      adult_max_per_order: maxPer,
+      updated_at: new Date().toISOString(),
+    })
+    .eq("id", event.id);
+
+  // Hide any leftover child-kind "Adult ticket" rows so they never appear publicly
+  const { data: orphans } = await supabase
+    .from("event_ticket_types")
+    .select("id")
+    .eq("event_id", event.id)
+    .eq("kind", "child")
+    .ilike("name", "adult%");
+
+  for (const o of orphans ?? []) {
+    if (adultId && o.id === adultId) continue;
+    await supabase
+      .from("event_ticket_types")
+      .update({
+        active: false,
+        name: "Adult ticket (archived)",
+      })
+      .eq("id", o.id);
   }
 }
 
@@ -606,6 +715,7 @@ async function duplicateEvent(res, supabase, body) {
       max_per_order: t.max_per_order,
       sort_order: t.sort_order,
       active: t.active,
+      kind: t.kind || "child",
     });
   }
 
@@ -657,19 +767,37 @@ async function upsertTicketType(res, supabase, body) {
   const eventId = String(body.eventId || "").trim();
   if (!eventId) return res.status(400).json({ error: "Missing eventId" });
 
-  const row = {
-    event_id: eventId,
-    name: String(body.name || "Child ticket").trim(),
-    description: strOrNull(body.description),
-    price_pence: Math.max(0, Math.round(Number(body.pricePence) || 0)),
-    capacity: Math.max(0, Math.round(Number(body.capacity) || 0)),
-    max_per_order: Math.max(1, Math.round(Number(body.maxPerOrder) || 6)),
-    sort_order: Math.round(Number(body.sortOrder) || 0),
-    active: body.active !== false,
-    kind: body.kind === "adult" ? "adult" : "child",
-  };
-
   if (body.id) {
+    const { data: existing } = await supabase
+      .from("event_ticket_types")
+      .select("*")
+      .eq("id", body.id)
+      .maybeSingle();
+
+    if (!existing) return res.status(404).json({ error: "Ticket type not found" });
+
+    const kind = existing.kind || "child";
+    const row = {
+      name: String(body.name || existing.name || "Ticket").trim(),
+      description:
+        body.description === undefined
+          ? existing.description
+          : strOrNull(body.description),
+      price_pence: Math.max(0, Math.round(Number(body.pricePence) || 0)),
+      capacity: Math.max(0, Math.round(Number(body.capacity) || 0)),
+      max_per_order: normalizeMaxPerOrder(
+        body.maxPerOrder,
+        existing.max_per_order
+      ),
+      sort_order:
+        body.sortOrder === undefined
+          ? existing.sort_order
+          : Math.round(Number(body.sortOrder) || 0),
+      active: body.active === undefined ? existing.active : body.active !== false,
+      // Preserve kind so adult checkout wiring stays intact
+      kind,
+    };
+
     const { data, error } = await supabase
       .from("event_ticket_types")
       .update(row)
@@ -680,7 +808,50 @@ async function upsertTicketType(res, supabase, body) {
       console.error(error);
       return res.status(500).json({ error: "Could not update ticket type" });
     }
+
+    // Keep event.adult_* in sync when editing the adult ticket type
+    if (kind === "adult") {
+      await supabase
+        .from("events")
+        .update({
+          adult_tickets_enabled: true,
+          adult_price_pence: row.price_pence,
+          adult_capacity: row.capacity,
+          adult_max_per_order: row.max_per_order,
+          updated_at: new Date().toISOString(),
+        })
+        .eq("id", existing.event_id);
+    }
+
     return res.status(200).json({ ticketType: data });
+  }
+
+  const asAdult = body.kind === "adult";
+  const row = {
+    event_id: eventId,
+    name: String(body.name || (asAdult ? "Adult ticket" : "Child ticket")).trim(),
+    description: strOrNull(body.description),
+    price_pence: Math.max(0, Math.round(Number(body.pricePence) || 0)),
+    capacity: Math.max(0, Math.round(Number(body.capacity) || 0)),
+    max_per_order: normalizeMaxPerOrder(body.maxPerOrder, 6),
+    sort_order: Math.round(Number(body.sortOrder) || (asAdult ? 10 : 0)),
+    active: body.active !== false,
+    kind: asAdult ? "adult" : "child",
+  };
+
+  if (asAdult) {
+    const { data: existingAdult } = await supabase
+      .from("event_ticket_types")
+      .select("id")
+      .eq("event_id", eventId)
+      .eq("kind", "adult")
+      .maybeSingle();
+    if (existingAdult) {
+      return res.status(400).json({
+        error:
+          "An adult ticket type already exists for this event. Edit that one instead.",
+      });
+    }
   }
 
   const { data, error } = await supabase
@@ -692,12 +863,51 @@ async function upsertTicketType(res, supabase, body) {
     console.error(error);
     return res.status(500).json({ error: "Could not create ticket type" });
   }
+
+  if (asAdult) {
+    await supabase
+      .from("events")
+      .update({
+        adult_tickets_enabled: true,
+        adult_price_pence: row.price_pence,
+        adult_capacity: row.capacity,
+        adult_max_per_order: row.max_per_order,
+        updated_at: new Date().toISOString(),
+      })
+      .eq("id", eventId);
+  }
+
   return res.status(200).json({ ticketType: data });
 }
 
 async function deleteTicketType(res, supabase, body) {
   const id = String(body.id || "").trim();
   if (!id) return res.status(400).json({ error: "Missing id" });
+
+  const { data: existing } = await supabase
+    .from("event_ticket_types")
+    .select("id, kind, name, event_id")
+    .eq("id", id)
+    .maybeSingle();
+
+  if (!existing) return res.status(404).json({ error: "Ticket type not found" });
+  if ((existing.kind || "child") === "adult") {
+    // Soft-disable adult sales — keeps checkout wiring intact
+    await supabase
+      .from("event_ticket_types")
+      .update({ active: false })
+      .eq("id", id);
+    if (existing.event_id) {
+      await supabase
+        .from("events")
+        .update({
+          adult_tickets_enabled: false,
+          updated_at: new Date().toISOString(),
+        })
+        .eq("id", existing.event_id);
+    }
+    return res.status(200).json({ ok: true, disabledAdult: true, deletedId: id });
+  }
 
   const { data: paid } = await supabase
     .from("event_orders")
@@ -871,4 +1081,103 @@ async function markOrderRefunded(res, supabase, body) {
     .in("status", ["valid", "reserved", "used"]);
 
   return res.status(200).json({ order: updated });
+}
+
+/**
+ * Remove a paid order from the admin list and free ticket inventory.
+ * Does NOT refund in Stripe — admin handles that separately.
+ */
+async function cancelOrder(res, supabase, body) {
+  const orderId = String(body.orderId || "").trim();
+  if (!orderId) return res.status(400).json({ error: "Missing orderId" });
+
+  const { data: order } = await supabase
+    .from("event_orders")
+    .select("*")
+    .eq("id", orderId)
+    .maybeSingle();
+  if (!order) return res.status(404).json({ error: "Order not found" });
+
+  if (!["paid", "pending", "expired"].includes(order.status)) {
+    return res.status(400).json({
+      error: `Cannot cancel an order with status “${order.status}”.`,
+    });
+  }
+
+  const note = String(
+    body.notes || "Cancelled in admin — tickets released"
+  ).trim();
+  const { data: updated, error } = await supabase
+    .from("event_orders")
+    .update({
+      status: "cancelled",
+      updated_at: new Date().toISOString(),
+      notes: `${order.notes ? order.notes + "\n" : ""}${note}`,
+    })
+    .eq("id", orderId)
+    .select("*")
+    .maybeSingle();
+
+  if (error) {
+    console.error(error);
+    return res.status(500).json({ error: "Could not cancel order" });
+  }
+
+  await supabase
+    .from("event_tickets")
+    .update({ status: "cancelled" })
+    .eq("order_id", orderId)
+    .in("status", ["valid", "reserved", "used"]);
+
+  return res.status(200).json({ order: updated, freed: true });
+}
+
+async function resendOrderEmails(res, supabase, body) {
+  const orderId = String(body.orderId || "").trim();
+  if (!orderId) return res.status(400).json({ error: "Missing orderId" });
+
+  const { data: order } = await supabase
+    .from("event_orders")
+    .select("*")
+    .eq("id", orderId)
+    .maybeSingle();
+  if (!order) return res.status(404).json({ error: "Order not found" });
+  if (order.status !== "paid") {
+    return res.status(400).json({
+      error: "Confirmation emails can only be resent for paid orders.",
+    });
+  }
+
+  const { data: eventRow } = await supabase
+    .from("events")
+    .select("*")
+    .eq("id", order.event_id)
+    .maybeSingle();
+
+  const { data: tickets } = await supabase
+    .from("event_tickets")
+    .select("*")
+    .eq("order_id", order.id)
+    .order("ticket_ref", { ascending: true });
+
+  const mailResult = await sendEventTicketConfirmationEmails({
+    order,
+    event: eventRow || { title: "Event", event_date: null },
+    tickets: tickets ?? [],
+    forceResend: true,
+  });
+
+  if (mailResult?.skipped) {
+    return res.status(500).json({
+      error: mailResult.reason || "Email provider not configured",
+    });
+  }
+  if (mailResult?.errors?.length) {
+    return res.status(500).json({
+      error: mailResult.errors.join("; "),
+    });
+  }
+
+  await markEventOrderConfirmationEmailsSent(supabase, order.id);
+  return res.status(200).json({ ok: true, emailed: order.email });
 }

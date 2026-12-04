@@ -11,7 +11,7 @@ type TicketType = {
   description: string | null;
   pricePence: number;
   priceGbp: number;
-  maxPerOrder: number;
+  maxPerOrder: number | null;
   remaining: number;
   soldOut: boolean;
 };
@@ -42,7 +42,7 @@ type EventDetail = {
   adultTicketsEnabled: boolean;
   adultPricePence: number | null;
   adultPriceGbp: number | null;
-  adultMaxPerOrder: number;
+  adultMaxPerOrder: number | null;
   adultSoldOut: boolean;
   activities: string[];
   faqs: Faq[];
@@ -119,14 +119,18 @@ export default function EventDetail() {
   );
 
   const maxQty = selectedType
-    ? Math.min(selectedType.maxPerOrder, Math.max(0, selectedType.remaining))
+    ? Math.min(
+        selectedType.maxPerOrder ?? Number.POSITIVE_INFINITY,
+        Math.max(0, selectedType.remaining)
+      )
     : 1;
 
   // Cap UI by max-per-order only; remaining adult capacity is enforced on the server.
+  // Soft UI cap when "no max" so the stepper stays usable.
   const maxAdultQty = event?.adultTicketsEnabled
     ? event.adultSoldOut
       ? 0
-      : event.adultMaxPerOrder || 6
+      : event.adultMaxPerOrder ?? 30
     : 0;
 
   const adultPence =
@@ -499,7 +503,9 @@ export default function EventDetail() {
                 )}
 
                 <label className="block text-sm">
-                  <span className="font-medium text-ink">Child tickets</span>
+                  <span className="font-medium text-ink">
+                    {selectedType?.name || "Child tickets"}
+                  </span>
                   <div className="mt-1 flex items-center gap-3">
                     <button
                       type="button"
@@ -523,7 +529,10 @@ export default function EventDetail() {
                   </div>
                   <span className="text-xs text-inkSoft mt-1 block">
                     {selectedType ? pounds(selectedType.pricePence) : ""} each ·{" "}
-                    {selectedType?.remaining ?? 0} left · max {maxQty} per order
+                    {selectedType?.remaining ?? 0} left
+                    {selectedType?.maxPerOrder != null
+                      ? ` · max ${selectedType.maxPerOrder} per order`
+                      : " · no max per order"}
                   </span>
                 </label>
 
@@ -558,9 +567,10 @@ export default function EventDetail() {
                         ? `£${event.adultPriceGbp.toFixed(2)} each`
                         : ""}
                       {event.adultSoldOut ? " · currently unavailable" : ""}
-                      {!event.adultSoldOut && maxAdultQty
-                        ? ` · up to ${maxAdultQty} per order`
-                        : ""}
+                      {!event.adultSoldOut &&
+                        (event.adultMaxPerOrder != null
+                          ? ` · max ${event.adultMaxPerOrder} per order`
+                          : " · no max per order")}
                     </span>
                   </div>
                 )}

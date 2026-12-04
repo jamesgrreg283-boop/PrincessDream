@@ -40,7 +40,7 @@ export default async function handler(req, res) {
   const { data: order, error } = await supabase
     .from("event_orders")
     .select(
-      "id, order_ref, status, quantity, total_pence, unit_price_pence, event_id, buyer_name, email"
+      "id, order_ref, status, quantity, adult_quantity, total_pence, unit_price_pence, adult_unit_price_pence, event_id, buyer_name, email"
     )
     .eq("stripe_session_id", sessionId)
     .maybeSingle();
@@ -61,15 +61,19 @@ export default async function handler(req, res) {
 
   const { data: tickets } = await supabase
     .from("event_tickets")
-    .select("ticket_ref, attendee_name, attendee_age, status")
+    .select("ticket_ref, attendee_name, attendee_age, attendee_kind, status")
     .eq("order_id", order.id)
     .order("ticket_ref", { ascending: true });
+
+  const childQty = Number(order.quantity) || 0;
+  const adultQty = Number(order.adult_quantity) || 0;
 
   return res.status(200).json({
     status: order.status,
     orderId: order.id,
     orderRef: order.order_ref,
-    quantity: order.quantity,
+    quantity: childQty,
+    adultQuantity: adultQty,
     totalPence: order.total_pence,
     totalGbp: Math.round(order.total_pence) / 100,
     buyerName: order.buyer_name,
@@ -82,6 +86,7 @@ export default async function handler(req, res) {
       ticketRef: t.ticket_ref,
       attendeeName: t.attendee_name,
       attendeeAge: t.attendee_age,
+      attendeeKind: t.attendee_kind || "child",
       status: t.status,
     })),
   });
