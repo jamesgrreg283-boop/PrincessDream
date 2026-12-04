@@ -171,6 +171,13 @@ export default async function handler(req, res) {
 
   let adultUnitPrice = 0;
   let adultTicketType = null;
+
+  if (event.adult_tickets_enabled && adultQuantity < 1) {
+    return res.status(400).json({
+      error: "Please select at least 1 adult ticket for this event.",
+    });
+  }
+
   if (adultQuantity > 0) {
     if (!event.adult_tickets_enabled) {
       return res.status(400).json({ error: "Adult tickets are not on sale for this event." });

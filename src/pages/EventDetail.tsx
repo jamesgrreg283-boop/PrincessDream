@@ -104,6 +104,14 @@ export default function EventDetail() {
           setQuantity(1);
           setAttendees([{ name: "", age: "" }]);
         }
+        // Adult tickets on sale → start at 1 (required at checkout)
+        if (j.event.adultTicketsEnabled && !j.event.adultSoldOut) {
+          setAdultQuantity(1);
+          setAdultAttendees([{ name: "" }]);
+        } else {
+          setAdultQuantity(0);
+          setAdultAttendees([]);
+        }
       } catch {
         if (!cancelled) setLoadError("Could not load this event.");
       }
@@ -151,7 +159,9 @@ export default function EventDetail() {
   };
 
   const setAdultQty = (n: number) => {
-    const q = Math.max(0, Math.min(maxAdultQty || 0, n));
+    // When adult tickets are sold, at least 1 adult is required
+    const minAdult = event?.adultTicketsEnabled && !event.adultSoldOut ? 1 : 0;
+    const q = Math.max(minAdult, Math.min(maxAdultQty || 0, n));
     setAdultQuantity(q);
     setAdultAttendees((prev) => {
       const next = [...prev];
@@ -160,15 +170,25 @@ export default function EventDetail() {
     });
   };
 
+  const adultsOnSale = Boolean(event?.adultTicketsEnabled);
+  const adultsUnavailable = adultsOnSale && Boolean(event?.adultSoldOut);
+  const hasRequiredAdult =
+    !adultsOnSale || adultsUnavailable ? !adultsUnavailable : adultQuantity >= 1;
+
   const canCheckout =
     event?.availability === "tickets_available" &&
     selectedType &&
     !selectedType.soldOut &&
-    maxQty > 0;
+    maxQty > 0 &&
+    hasRequiredAdult;
 
   const onCheckout = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!event || !selectedType || !canCheckout) return;
+    if (adultsOnSale && adultQuantity < 1) {
+      setCheckoutError("Please select at least 1 adult ticket.");
+      return;
+    }
     setCheckoutError(null);
     setSubmitting(true);
     try {
@@ -538,13 +558,16 @@ export default function EventDetail() {
 
                 {event.adultTicketsEnabled && (
                   <div className="block text-sm space-y-2">
-                    <span className="font-medium text-ink">Adult tickets</span>
+                    <span className="font-medium text-ink">
+                      Adult tickets{" "}
+                      <span className="text-pinkDeep font-normal">(required)</span>
+                    </span>
                     <div className="flex items-center gap-3">
                       <button
                         type="button"
                         className="btn-secondary px-3 py-2"
                         onClick={() => setAdultQty(adultQuantity - 1)}
-                        disabled={adultQuantity <= 0}
+                        disabled={adultQuantity <= 1 || event.adultSoldOut}
                         aria-label="Fewer adult tickets"
                       >
                         −
@@ -567,6 +590,9 @@ export default function EventDetail() {
                         ? `£${event.adultPriceGbp.toFixed(2)} each`
                         : ""}
                       {event.adultSoldOut ? " · currently unavailable" : ""}
+                      {!event.adultSoldOut
+                        ? " · at least 1 adult ticket required"
+                        : ""}
                       {!event.adultSoldOut &&
                         (event.adultMaxPerOrder != null
                           ? ` · max ${event.adultMaxPerOrder} per order`
