@@ -79,6 +79,7 @@ type EventForm = {
   summary: string;
   description: string;
   bannerImageUrl: string;
+  cardImageUrl: string;
   locationCity: string;
   venueName: string;
   venueAddress: string;
@@ -106,6 +107,7 @@ const emptyForm = (): EventForm => ({
   summary: "",
   description: "",
   bannerImageUrl: "",
+  cardImageUrl: "",
   locationCity: "",
   venueName: "",
   venueAddress: "",
@@ -140,6 +142,7 @@ function formFromEvent(e: Record<string, unknown>): EventForm {
     summary: String(e.summary ?? ""),
     description: String(e.description ?? ""),
     bannerImageUrl: String(e.banner_image_url ?? ""),
+    cardImageUrl: String(e.card_image_url ?? ""),
     locationCity: String(e.location_city ?? ""),
     venueName: String(e.venue_name ?? ""),
     venueAddress: String(e.venue_address ?? ""),
@@ -178,6 +181,10 @@ function payloadFromForm(f: EventForm) {
     summary: f.summary.trim() || null,
     description: f.description.trim() || null,
     bannerImageUrl: f.bannerImageUrl.trim() || null,
+    // Only send when set — avoids errors if card_image_url column not migrated yet
+    ...(f.cardImageUrl.trim()
+      ? { cardImageUrl: f.cardImageUrl.trim() }
+      : {}),
     locationCity: f.locationCity.trim(),
     venueName: f.venueName.trim() || null,
     venueAddress: f.venueAddress.trim() || null,
@@ -732,7 +739,17 @@ export default function AdminEvents() {
                           label="Banner image URL"
                           value={form.bannerImageUrl}
                           onChange={(v) => setForm({ ...form, bannerImageUrl: v })}
-                          placeholder="https://… or /gallery/01.png"
+                          placeholder="/events/princess-christmas-party-2026-hq.jpg"
+                          hint="Wide image on the event detail page"
+                        />
+                      </div>
+                      <div className="sm:col-span-2">
+                        <Field
+                          label="Card image URL"
+                          value={form.cardImageUrl}
+                          onChange={(v) => setForm({ ...form, cardImageUrl: v })}
+                          placeholder="/events/princess-christmas-party-2026-square.jpg"
+                          hint="Square poster on the Events list (falls back to banner)"
                         />
                       </div>
                     </div>

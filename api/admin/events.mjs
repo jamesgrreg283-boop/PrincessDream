@@ -334,6 +334,7 @@ function eventFieldsFromBody(d) {
     summary: "summary",
     description: "description",
     bannerImageUrl: "banner_image_url",
+    cardImageUrl: "card_image_url",
     locationCity: "location_city",
     venueName: "venue_name",
     venueAddress: "venue_address",
@@ -384,7 +385,7 @@ function eventFieldsFromBody(d) {
     } else if (js === "activities" || js === "faqs") {
       fields[col] = Array.isArray(d[js]) ? d[js] : [];
     } else if (
-      ["venueName", "venueAddress", "startTime", "endTime", "ageGuidance", "bannerImageUrl", "summary", "description", "terms", "cancellationPolicy", "adultAdmissionNotes"].includes(
+      ["venueName", "venueAddress", "startTime", "endTime", "ageGuidance", "bannerImageUrl", "cardImageUrl", "summary", "description", "terms", "cancellationPolicy", "adultAdmissionNotes"].includes(
         js
       )
     ) {

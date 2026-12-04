@@ -167,7 +167,18 @@ export function publicEventShape(event, ticketTypes, remaining, adultAvail = nul
     title: event.title,
     summary: event.summary,
     description: event.description,
-    bannerImageUrl: event.banner_image_url,
+    bannerImageUrl:
+      event.banner_image_url ||
+      (event.slug === "princess-christmas-party-coventry-2026"
+        ? "/events/princess-christmas-party-2026-hq.jpg"
+        : null),
+    // Listing card can use a different poster than the detail banner
+    cardImageUrl:
+      event.card_image_url ||
+      (event.slug === "princess-christmas-party-coventry-2026"
+        ? "/events/princess-christmas-party-2026-square.jpg"
+        : null) ||
+      event.banner_image_url,
     locationCity: event.location_city,
     venueName: event.venue_name,
     venueAddress: event.venue_address,

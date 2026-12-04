@@ -12,6 +12,7 @@ type PublicEvent = {
   title: string;
   summary: string | null;
   bannerImageUrl: string | null;
+  cardImageUrl?: string | null;
   locationCity: string;
   venueName: string | null;
   eventDate: string;
@@ -123,12 +124,12 @@ export default function Events() {
                   transition={{ duration: 0.45, delay: i * 0.05 }}
                   className="rounded-3xl overflow-hidden bg-gradient-to-b from-pinkSoft/40 to-white border border-pinkSoft/50 shadow-soft"
                 >
-                  <div className="aspect-[16/10] bg-pinkSoft/30 overflow-hidden">
-                    {ev.bannerImageUrl ? (
+                  <div className="aspect-square bg-pinkSoft/30 overflow-hidden">
+                    {ev.cardImageUrl || ev.bannerImageUrl ? (
                       <img
-                        src={ev.bannerImageUrl}
+                        src={ev.cardImageUrl || ev.bannerImageUrl || ""}
                         alt=""
-                        className="w-full h-full object-cover"
+                        className="w-full h-full object-cover object-center"
                         loading="lazy"
                       />
                     ) : (

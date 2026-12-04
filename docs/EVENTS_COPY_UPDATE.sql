@@ -4,11 +4,16 @@
 -- Safe to re-run.
 -- ============================================================
 
--- Refunds copy + higher-quality Christmas banner
+-- Optional listing-card image (separate from detail banner)
+alter table public.events
+  add column if not exists card_image_url text;
+
+-- Refunds copy + distinct card vs banner images
 update public.events
 set
   cancellation_policy = 'Tickets are not refundable. If we cancel the event, ticket holders will receive a full refund of the ticket price paid.',
   banner_image_url = '/events/princess-christmas-party-2026-hq.jpg',
+  card_image_url = '/events/princess-christmas-party-2026-square.jpg',
   updated_at = now()
 where slug = 'princess-christmas-party-coventry-2026';
 
