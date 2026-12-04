@@ -38,7 +38,7 @@ alter table public.event_tickets
 -- Christmas party banner (date/time stay editable in admin — overlaid in the website)
 update public.events
 set
-  banner_image_url = '/events/princess-christmas-party-2026.jpg',
+  banner_image_url = '/events/princess-christmas-party-2026-hq.jpg',
   updated_at = now()
 where slug = 'princess-christmas-party-coventry-2026';
 
