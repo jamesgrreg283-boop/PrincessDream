@@ -1,5 +1,5 @@
-import { applyCors, handleOptions, isAllowedFrontendOrigin } from "./_lib/cors.mjs";
-import { getSupabaseAdmin } from "./_lib/supabase.mjs";
+import { applyCors, handleOptions, isAllowedFrontendOrigin } from "./cors.mjs";
+import { getSupabaseAdmin } from "./supabase.mjs";
 
 /**
  * GET /api/event-order-status?session_id=cs_...

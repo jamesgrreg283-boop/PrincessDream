@@ -8,6 +8,19 @@
     }
   ],
   "rewrites": [
+    { "source": "/api/admin/me", "destination": "/api/admin/login" },
+    {
+      "source": "/api/admin/logout",
+      "destination": "/api/admin/login?action=logout"
+    },
+    {
+      "source": "/api/create-event-checkout",
+      "destination": "/api/events"
+    },
+    {
+      "source": "/api/event-order-status",
+      "destination": "/api/events"
+    },
     { "source": "/", "destination": "/index.html" },
     {
       "source": "/((?!api/|email/|sitemap\\.xml|robots\\.txt).*)",

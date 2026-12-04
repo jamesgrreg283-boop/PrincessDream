@@ -1,3 +1,5 @@
+import createEventCheckoutHandler from "./_lib/createEventCheckoutHandler.mjs";
+import eventOrderStatusHandler from "./_lib/eventOrderStatusHandler.mjs";
 import { applyCors, handleOptions, isAllowedFrontendOrigin } from "./_lib/cors.mjs";
 import { getSupabaseAdmin } from "./_lib/supabase.mjs";
 import {
@@ -7,10 +9,41 @@ import {
 } from "./_lib/events.mjs";
 
 /**
- * GET /api/events — published upcoming events
- * GET /api/events?slug=... — single event by slug (published only for public)
+ * Consolidated public events API (keeps Vercel Hobby ≤12 serverless functions).
+ *
+ * GET  /api/events              — list published upcoming
+ * GET  /api/events?slug=…       — event detail
+ * GET  /api/events?session_id=  — order status after Stripe (also /api/event-order-status)
+ * POST /api/events              — create checkout (also /api/create-event-checkout)
  */
+function actionOf(req) {
+  const q = req.query?.action;
+  if (typeof q === "string") return q;
+  if (Array.isArray(q) && q[0]) return String(q[0]);
+  return "";
+}
+
 export default async function handler(req, res) {
+  const url = String(req.url || "");
+  const action = actionOf(req);
+  const isCheckout =
+    req.method === "POST" ||
+    action === "checkout" ||
+    url.includes("create-event-checkout");
+  const isOrderStatus =
+    req.method === "GET" &&
+    (action === "order-status" ||
+      url.includes("event-order-status") ||
+      (typeof req.query?.session_id === "string" &&
+        String(req.query.session_id).startsWith("cs_")));
+
+  if (isCheckout) {
+    return createEventCheckoutHandler(req, res);
+  }
+  if (isOrderStatus) {
+    return eventOrderStatusHandler(req, res);
+  }
+
   const requestOrigin = req.headers.origin || "";
   if (handleOptions(req, res)) return;
 

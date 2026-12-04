@@ -37,9 +37,11 @@ Same `ADMIN_PASSWORD` session.
 | --- | --- |
 | `GET /api/events` | Public list |
 | `GET /api/events?slug=` | Public detail |
-| `POST /api/create-event-checkout` | Reserve inventory + Stripe Checkout (full payment) |
-| `GET /api/event-order-status?session_id=` | Poll after payment |
+| `POST /api/create-event-checkout` | Reserve inventory + Stripe Checkout (rewrites to `/api/events`) |
+| `GET /api/event-order-status?session_id=` | Poll after payment (rewrites to `/api/events`) |
 | `GET/POST /api/admin/events` | Admin CRUD, check-in, expenses, export |
+
+Event + checkout + order-status share one serverless function; admin login/me/logout share one. This stays within Vercel Hobby’s **12 function** limit.
 
 Stripe webhook (`api/stripe-webhook.mjs`) branches on `metadata.checkout_type === "event_ticket"` so party deposit flow is unchanged.
 

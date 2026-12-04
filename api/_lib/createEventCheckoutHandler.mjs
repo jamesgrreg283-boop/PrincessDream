@@ -1,7 +1,7 @@
 import Stripe from "stripe";
 import crypto from "node:crypto";
-import { applyCors, handleOptions, isAllowedFrontendOrigin } from "./_lib/cors.mjs";
-import { getSupabaseAdmin } from "./_lib/supabase.mjs";
+import { applyCors, handleOptions, isAllowedFrontendOrigin } from "./cors.mjs";
+import { getSupabaseAdmin } from "./supabase.mjs";
 import {
   EVENT_HOLD_MINUTES,
   eventAvailabilityStatus,
@@ -9,7 +9,7 @@ import {
   getTicketTypeAvailability,
   makeOrderRef,
   makeTicketRef,
-} from "./_lib/events.mjs";
+} from "./events.mjs";
 
 const EMAIL_RE = /^\S+@\S+\.\S+$/;
 
