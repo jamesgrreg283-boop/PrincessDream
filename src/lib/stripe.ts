@@ -5,7 +5,7 @@
 //
 // 1) HOSTED PAYMENT LINKS (easiest — recommended to start):
 //    Create three Payment Links in your Stripe Dashboard (one per package),
-//    each charging the deposit amount (£40 / £50 / £50 for 30-min / 1hr / 2hr). Paste the URLs below.
+//    each charging the online amount (£60 / £120 / £150 for 30-min / 1hr / 2hr). Paste the URLs below.
 //    Stripe will handle the entire checkout, success and cancel flow.
 //
 // 2) CHECKOUT SESSION (programmatic):
@@ -81,7 +81,7 @@ export type BookingPayload = {
   /** UK postcode — validated against service area and stored on the booking row. */
   postcode: string;
   character: string;
-  /** Second entertainer slug; empty string = none. £50 on cash balance. */
+  /** Second entertainer slug; empty string = none. Cash fee depends on package. */
   extraCharacter: string;
   packageSlug: string;
   numChildren: string;

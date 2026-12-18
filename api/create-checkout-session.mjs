@@ -11,9 +11,9 @@ import { packageBySlug } from "./_lib/packages.mjs";
 
 const DEPOSITS_PENCE = {
   /** Must match `api/_lib/packages.mjs` depositOnline (whole pounds → pence). */
-  "30-minute-appearance": 4000,
-  "1-hour-party": 5000,
-  "2-hour-party": 5000,
+  "30-minute-appearance": 6000,
+  "1-hour-party": 12000,
+  "2-hour-party": 15000,
 };
 
 function priceIdForPackage(slug) {
@@ -30,37 +30,34 @@ async function buildLineItems(stripe, packageSlug, currency) {
   const expected = DEPOSITS_PENCE[packageSlug];
   if (expected == null) return null;
 
-  const priceId = priceIdForPackage(packageSlug);
-  if (priceId) {
-    const price = await stripe.prices.retrieve(priceId);
-    if (price.currency !== "gbp" || price.unit_amount !== expected) {
-      const err = new Error(
-        `Stripe price ${priceId} must be GBP one-time for ${expected} pence.`
-      );
-      err.code = "PRICE_MISMATCH";
-      err.priceId = priceId;
-      err.packageSlug = packageSlug;
-      err.expectedPence = expected;
-      err.actualUnitAmount = price.unit_amount;
-      err.actualCurrency = price.currency;
-      throw err;
-    }
-    return [{ price: priceId, quantity: 1 }];
-  }
-
-  return [
+  const fallbackItems = [
     {
       price_data: {
         currency,
         unit_amount: expected,
         product_data: {
-          name: `Party deposit (${String(packageSlug).replace(/-/g, " ")})`,
-          description: "PrincessDream booking deposit — balance due before the party.",
+          name: `Party booking (${String(packageSlug).replace(/-/g, " ")})`,
+          description:
+            "PrincessDream online payment — remaining balance paid in cash to the entertainer.",
         },
       },
       quantity: 1,
     },
   ];
+
+  const priceId = priceIdForPackage(packageSlug);
+  if (priceId) {
+    const price = await stripe.prices.retrieve(priceId);
+    if (price.currency === "gbp" && price.unit_amount === expected) {
+      return [{ price: priceId, quantity: 1 }];
+    }
+    // Old catalogue prices (e.g. £40/£50) must not block the new Stripe amounts.
+    console.warn(
+      `[checkout] Stripe price ${priceId} is ${price.unit_amount} ${price.currency}; expected ${expected} gbp. Using price_data fallback.`
+    );
+  }
+
+  return fallbackItems;
 }
 
 function parseBody(req) {

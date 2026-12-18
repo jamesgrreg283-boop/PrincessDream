@@ -43,7 +43,9 @@ export function buildNotes(booking) {
   if (n) parts.push(`Number of children: ${n}`);
   const extra = String(booking.extraCharacter || "").trim();
   if (extra) {
-    parts.push(`Extra princess: ${extra} (£${extraPrincessFee(extra)} on the day)`);
+    parts.push(
+      `Extra princess: ${extra} (£${extraPrincessFee(extra, booking.packageSlug)} cash to entertainer)`
+    );
   }
   const s = String(booking.specialRequests || "").trim();
   if (s) parts.push(`Special requests: ${s}`);
@@ -123,7 +125,7 @@ export function bookingRowFromPayload(booking, pkg) {
   }
 
   const extraCharacter = String(booking.extraCharacter || "").trim().toLowerCase();
-  const extraFee = extraPrincessFee(extraCharacter);
+  const extraFee = extraPrincessFee(extraCharacter, booking.packageSlug);
   const deposit = Number(pkg.depositOnline) || 0;
   const packageTotal = Number(pkg.price) || 0;
   const packageRemaining = Math.max(0, packageTotal - deposit);

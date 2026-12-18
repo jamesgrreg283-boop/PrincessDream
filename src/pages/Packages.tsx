@@ -4,7 +4,7 @@ import PageHeader from "../components/PageHeader";
 import Sparkles from "../components/Sparkles";
 import PackageCard from "../components/PackageCard";
 import TrustBadges from "../components/TrustBadges";
-import { PACKAGES, depositFor, remainingFor } from "../data/packages";
+import { PACKAGES, depositFor, extraPrincessCashFor, remainingFor } from "../data/packages";
 import { TRUST_BADGES } from "../data/site";
 import { MIN_BOOKING_LEAD_DAYS } from "../data/bookingLeadTime";
 
@@ -24,7 +24,7 @@ export default function Packages() {
             Magical <span className="accent-text">Princess Parties</span> for Every Birthday
           </>
         }
-        subtitle={`Three beautifully crafted packages, each one designed to make your child feel like royalty. Pay a fixed online deposit to secure your date — please book at least ${MIN_BOOKING_LEAD_DAYS} days (3 weeks) in advance.`}
+        subtitle={`Three beautifully crafted packages, each one designed to make your child feel like royalty. Pay a fixed online amount to secure your date — please book at least ${MIN_BOOKING_LEAD_DAYS} days (3 weeks) in advance.`}
       />
 
       <section className="section-pad bg-white relative overflow-hidden">
@@ -47,12 +47,12 @@ export default function Packages() {
           {/* Pricing breakdown table */}
           <div className="mt-16 max-w-3xl mx-auto card-magical p-7 sm:p-10">
             <h2 className="heading-display text-2xl sm:text-3xl text-center">
-              Deposit & Balance at a Glance
+              Online payment & cash balance
             </h2>
             <div className="accent-hr mt-4" />
             <p className="text-center text-inkSoft mt-4">
-              We make payment effortless: your online deposit secures your booking (with at least
-              3 weeks&apos; notice), and the remainder is paid in cash on the day of the party.
+              Pay the online amount to secure your booking (with at least 3 weeks&apos; notice).
+              The remainder is paid in cash to the entertainer on the day of the party.
             </p>
             <div className="overflow-x-auto mt-8">
               <table className="w-full text-left border-separate border-spacing-y-2">
@@ -60,8 +60,9 @@ export default function Packages() {
                   <tr className="text-xs uppercase font-cinzel tracking-widest text-pinkDeep">
                     <th className="px-4 py-2">Package</th>
                     <th className="px-4 py-2">Total</th>
-                    <th className="px-4 py-2">Deposit (online)</th>
-                    <th className="px-4 py-2">Balance on day</th>
+                    <th className="px-4 py-2">Pay online</th>
+                    <th className="px-4 py-2">Cash to entertainer</th>
+                    <th className="px-4 py-2">Extra princess (cash)</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -72,7 +73,8 @@ export default function Packages() {
                       <td className="px-4 py-3 text-pinkDeep font-semibold">
                         £{depositFor(p)}
                       </td>
-                      <td className="px-4 py-3 rounded-r-xl">£{remainingFor(p)}</td>
+                      <td className="px-4 py-3">£{remainingFor(p)}</td>
+                      <td className="px-4 py-3 rounded-r-xl">£{extraPrincessCashFor(p)}</td>
                     </tr>
                   ))}
                 </tbody>

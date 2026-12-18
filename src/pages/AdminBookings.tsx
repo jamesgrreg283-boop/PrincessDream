@@ -147,7 +147,7 @@ function editFormFromBooking(b: BookingRow): EditForm {
 function paymentLabel(b: BookingRow): string {
   if (b.status === "cancelled") return "—";
   if (b.status === "confirmed") {
-    return b.stripe_payment_intent_id ? "Stripe deposit paid" : "Confirmed (manual)";
+    return b.stripe_payment_intent_id ? "Stripe payment received" : "Confirmed (manual)";
   }
   if (b.stripe_session_id) return "Awaiting payment";
   return "Pending hold";
@@ -827,17 +827,17 @@ export default function AdminBookings() {
             </div>
             <div className="card-magical p-4">
               <p className="text-[11px] uppercase tracking-wider text-inkSoft font-cinzel">
-                Deposits in
+                Paid online
               </p>
               <p className="font-display text-3xl text-ink mt-1">{gbp(stats.deposits)}</p>
               <p className="text-xs text-inkSoft mt-1">Confirmed upcoming</p>
             </div>
             <div className="card-magical p-4">
               <p className="text-[11px] uppercase tracking-wider text-inkSoft font-cinzel">
-                Cash still due
+                Cash to entertainer
               </p>
               <p className="font-display text-3xl text-ink mt-1">{gbp(stats.due)}</p>
-              <p className="text-xs text-inkSoft mt-1">Balance on the day</p>
+                <p className="text-xs text-inkSoft mt-1">Due on the day</p>
             </div>
             <div className="card-magical p-4">
               <p className="text-[11px] uppercase tracking-wider text-inkSoft font-cinzel">
@@ -1027,8 +1027,8 @@ export default function AdminBookings() {
                               <div className="flex flex-wrap items-baseline justify-between gap-2">
                                 <h3 className="font-display text-lg">Edit booking details</h3>
                                 <p className="text-xs text-inkSoft">
-                                  Deposit stays at {gbp(b.deposit_amount)}. Changing the package or
-                                  extra princess recalculates the balance due on the day.
+                                  Online payment stays at {gbp(b.deposit_amount)}. Changing the package or
+                                  extra princess recalculates the cash due to the entertainer.
                                 </p>
                               </div>
                               {editMsg && (

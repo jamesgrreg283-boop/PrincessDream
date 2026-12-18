@@ -1,6 +1,6 @@
 /**
  * Creates a **separate** Stripe Product + one-time GBP £1 Price for cheap test checkouts
- * for the 30-minute package. Does not modify your existing £40 catalogue product.
+ * for the 30-minute package. Does not modify your existing £60 catalogue product.
  *
  * Usage (repo root):
  *   node --env-file=.env.local scripts/create-stripe-30min-one-pound-deposit.mjs
@@ -16,7 +16,7 @@ import Stripe from "stripe";
 
 const PRODUCT_NAME = "PrincessDream — 30 Minute Appearance (£1 test deposit)";
 const PRODUCT_DESCRIPTION =
-  "£1 GBP one-time deposit for Stripe test checkouts on PrincessDream (30-min package). Live deposit remains £40 on your main product.";
+  "£1 GBP one-time deposit for Stripe test checkouts on PrincessDream (30-min package). Live online payment remains £60 on your main product.";
 
 async function main() {
   const secret = process.env.STRIPE_SECRET_KEY?.trim();
@@ -60,7 +60,7 @@ async function main() {
   console.log("Add this to Vercel → Environment Variables and to `.env.local`, then redeploy:\n");
   console.log(`STRIPE_PRICE_30_MINUTE_APPEARANCE=${price.id}\n`);
   console.log(
-    "Your existing £40 product is unchanged. When you go live with £40 deposits, swap this env var to that Price ID and set deposits in code to £40.\n"
+    "Your existing £60 product is unchanged. When you go live with £60 online payments, swap this env var to that Price ID and set deposits in code to £60.\n"
   );
 }
 

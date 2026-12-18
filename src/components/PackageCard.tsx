@@ -1,6 +1,6 @@
 import { Link } from "react-router-dom";
 import { motion } from "framer-motion";
-import { depositFor, type Package } from "../data/packages";
+import { depositFor, remainingFor, type Package } from "../data/packages";
 import { CrownIcon } from "./CrownIcon";
 
 export default function PackageCard({
@@ -50,7 +50,7 @@ export default function PackageCard({
         </div>
       </div>
       <div className="text-xs text-inkSoft mt-1">
-        Online deposit secures your booking · £{depositFor(pkg)} today
+        Pay £{depositFor(pkg)} online · £{remainingFor(pkg)} cash to entertainer
       </div>
 
       <ul className="mt-6 space-y-2.5">

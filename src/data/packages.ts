@@ -1,6 +1,7 @@
 // ============================================================================
 // Party packages. `price` = total in GBP (whole pounds).
-// `depositOnline` = amount paid online to secure the booking (whole pounds).
+// `depositOnline` = amount paid online via Stripe (whole pounds).
+// Remaining balance (and extra princess) is paid in cash to the entertainer.
 // ============================================================================
 
 export type Package = {
@@ -8,8 +9,10 @@ export type Package = {
   name: string;
   duration: string;
   price: number;
-  /** Fixed GBP amount charged as the online deposit for this package */
+  /** Fixed GBP amount charged on Stripe for this package */
   depositOnline: number;
+  /** Extra princess add-on, paid in cash to the entertainer (whole pounds) */
+  extraPrincessCash: number;
   popular?: boolean;
   tagline: string;
   includes: string[];
@@ -21,7 +24,8 @@ export const PACKAGES: Package[] = [
     name: "30 Minute Appearance",
     duration: "30 minutes",
     price: 100,
-    depositOnline: 40,
+    depositOnline: 60,
+    extraPrincessCash: 40,
     tagline: "A magical short visit — perfect for younger children.",
     includes: [
       "Meet and Greet",
@@ -36,7 +40,8 @@ export const PACKAGES: Package[] = [
     name: "1 Hour Party",
     duration: "1 hour",
     price: 180,
-    depositOnline: 50,
+    depositOnline: 120,
+    extraPrincessCash: 60,
     popular: true,
     tagline: "Our most popular package — packed with magical moments.",
     includes: [
@@ -54,7 +59,8 @@ export const PACKAGES: Package[] = [
     name: "2 Hour Party",
     duration: "2 hours",
     price: 230,
-    depositOnline: 50,
+    depositOnline: 150,
+    extraPrincessCash: 80,
     tagline: "The complete fairytale experience — every detail included.",
     includes: [
       "Meet and Greet",
@@ -72,7 +78,9 @@ export const PACKAGES: Package[] = [
 
 export const depositFor = (pkg: Package) => pkg.depositOnline;
 
-/** Cash balance due on the day. */
+/** Cash balance due on the day (paid to the entertainer). */
 export const remainingFor = (pkg: Package) => pkg.price - pkg.depositOnline;
+
+export const extraPrincessCashFor = (pkg: Package) => pkg.extraPrincessCash;
 
 export const totalFor = (pkg: Package) => pkg.price;

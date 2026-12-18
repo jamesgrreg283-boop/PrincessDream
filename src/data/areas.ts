@@ -38,7 +38,7 @@ export const AREAS: Area[] = [
       "Professional princess entertainers for Leamington Spa",
       "All-ages friendly — ideal for ages 3 to 10",
       "Trusted by Warwickshire families",
-      "Quick online booking with secure deposit",
+      "Quick online booking with secure online payment",
     ],
   },
   {
@@ -66,7 +66,7 @@ export const AREAS: Area[] = [
       "Warwickshire princess entertainer serving Bedworth",
       "DBS checked and child-safety focused",
       "Memorable photo moments included",
-      "Easy online booking with secure deposit",
+      "Easy online booking with secure online payment",
     ],
   },
   {

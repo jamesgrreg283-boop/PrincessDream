@@ -41,24 +41,26 @@ export default function Terms() {
             when diary space allows, but short-notice dates are not guaranteed.
           </p>
 
-          <h2 className="heading-display text-2xl">2. Booking & deposit</h2>
+          <h2 className="heading-display text-2xl">2. Booking & online payment</h2>
           <p>
-            To secure a booking, a non-refundable online deposit is required at
-            the time of booking (the amount shown for your chosen package). Deposits may be transferable to an alternative
-            date depending on notice and availability, at our discretion.
+            To secure a booking, a non-refundable online payment is required at
+            the time of booking (the amount shown for your chosen package). Online
+            payments may be transferable to an alternative date depending on notice
+            and availability, at our discretion.
           </p>
 
           <h2 className="heading-display text-2xl">3. Remaining balance</h2>
           <p>
-            The remaining balance (package total minus the deposit paid online)
-            is payable in cash on the day of the party before the performance
-            begins, unless otherwise agreed in writing.
+            The remaining balance (package total minus the amount paid online,
+            plus any extra princess fee) is payable in cash to the entertainer
+            on the day of the party before the performance begins, unless
+            otherwise agreed in writing.
           </p>
 
           <h2 className="heading-display text-2xl">4. Cancellations</h2>
           <p>
             If you need to cancel, please contact us as soon as possible. The
-            deposit is non-refundable but, with sufficient notice, may be
+            online payment is non-refundable but, with sufficient notice, may be
             transferable to a future date subject to availability.
           </p>
 

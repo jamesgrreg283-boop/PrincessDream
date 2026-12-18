@@ -47,7 +47,7 @@ export default function Privacy() {
           <p>
             We use your information solely to provide the entertainment service
             you've booked, to contact you about your booking, and to take
-            payment for your deposit.
+            payment for your booking.
           </p>
 
           <h2 className="heading-display text-2xl">Payment data</h2>

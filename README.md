@@ -85,7 +85,7 @@ to enable real payments:
 ### Option 1 — Hosted Payment Links (simplest)
 
 1. In Stripe Dashboard, create three Payment Links (one per package) with
-   amounts `£40`, `£50`, `£50` (30-minute, 1-hour, 2-hour packages).
+   amounts `£60`, `£120`, `£150` (30-minute, 1-hour, 2-hour packages).
 2. Paste each URL into `STRIPE_PAYMENT_LINKS` in `src/lib/stripe.ts`:
 
 ```ts

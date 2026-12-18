@@ -1,5 +1,6 @@
 import { Resend } from "resend";
 import { characterLabel } from "./characters.mjs";
+import { extraPrincessFee } from "./extraPrincess.mjs";
 import { packageBySlug } from "./packages.mjs";
 
 const SUPPORT_PHONE = process.env.BOOKING_SUPPORT_PHONE?.trim() || "07871 796024";
@@ -86,8 +87,16 @@ function bookingDetailLines(booking) {
     : escPlain(slug) || "—";
   const princess = characterLabel(booking?.selected_character);
   const extraSlug = String(booking?.extra_character || "").trim();
+  const storedExtraFee = extraSlug
+    ? Math.max(
+        0,
+        (Number(booking?.total_price) || 0) - (Number(pkg?.price) || 0)
+      )
+    : 0;
+  const extraFee =
+    storedExtraFee > 0 ? storedExtraFee : extraPrincessFee(extraSlug, slug);
   const extraPrincess = extraSlug
-    ? `${escPlain(characterLabel(extraSlug))} (£50 on the day)`
+    ? `${escPlain(characterLabel(extraSlug))} (£${extraFee} cash to entertainer)`
     : "None";
   const kids =
     booking?.num_children != null && String(booking.num_children).trim() !== ""
@@ -113,8 +122,8 @@ function bookingDetailLines(booking) {
     ["Number of children", kids],
     ["Package", pkgName || "—"],
     ["Total price", safePounds(booking?.total_price)],
-    ["Deposit paid", safePounds(booking?.deposit_amount)],
-    ["Balance due on the day", safePounds(booking?.remaining_balance)],
+    ["Paid online (Stripe)", safePounds(booking?.deposit_amount)],
+    ["Cash to entertainer on the day", safePounds(booking?.remaining_balance)],
     ["Notes / special requests", notesDisplay],
   ];
 }
@@ -249,7 +258,7 @@ function formatCustomerConfirmationHtml(booking) {
   <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 26px;border-collapse:separate;border-spacing:0">
     <tr>
       <td style="background:linear-gradient(135deg,#fff9f0 0%,#fff3e0 100%);border-radius:14px;border-left:4px solid #c9a227;padding:16px 18px;font-size:14px;line-height:1.55;color:#4a3544">
-        <strong style="color:#8d6e15">Balance on the day:</strong> the amount shown above is due in <strong>cash</strong> when your princess arrives — easy and stress-free.
+        <strong style="color:#8d6e15">Cash to the entertainer:</strong> the remaining balance shown above is paid in <strong>cash</strong> to the entertainer when they arrive — easy and stress-free.
       </td>
     </tr>
   </table>`;
@@ -361,7 +370,7 @@ function formatCustomerConfirmationText(booking) {
     "",
     formatBookingDetailsPlain(booking),
     "",
-    "The remaining balance is due in cash on the day of the party.",
+    "The remaining balance is paid in cash to the entertainer on the day of the party.",
     "If anything needs to change, reply to this email or call us.",
     "",
     "With sparkle and love,",

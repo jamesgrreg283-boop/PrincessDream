@@ -1,11 +1,20 @@
 /**
- * Extra princess entertainer — £50 added to the cash balance (deposit unchanged).
+ * Extra princess entertainer — added to the cash balance (Stripe amount unchanged).
+ * Fee depends on package: £40 / £60 / £80 for 30-min / 1-hour / 2-hour.
  * Mandatory when more than 20 children are attending.
  */
 
-export const EXTRA_PRINCESS_FEE_GBP = 50;
-/** Required when child count is strictly greater than this. */
+import { PACKAGES } from "./packages";
+
 export const EXTRA_PRINCESS_REQUIRED_ABOVE = 20;
+
+export function extraPrincessFeeForPackage(
+  packageSlug: string | null | undefined
+): number {
+  const slug = String(packageSlug || "").trim();
+  const pkg = PACKAGES.find((p) => p.slug === slug);
+  return pkg?.extraPrincessCash ?? 0;
+}
 
 export function parseChildCount(raw: string | number | null | undefined): number | null {
   const n = Number(String(raw ?? "").trim());
@@ -18,6 +27,10 @@ export function extraPrincessRequired(raw: string | number | null | undefined): 
   return n != null && n > EXTRA_PRINCESS_REQUIRED_ABOVE;
 }
 
-export function extraPrincessFee(extraCharacterSlug: string | null | undefined): number {
-  return String(extraCharacterSlug || "").trim() ? EXTRA_PRINCESS_FEE_GBP : 0;
+export function extraPrincessFee(
+  extraCharacterSlug: string | null | undefined,
+  packageSlug?: string | null
+): number {
+  if (!String(extraCharacterSlug || "").trim()) return 0;
+  return extraPrincessFeeForPackage(packageSlug);
 }

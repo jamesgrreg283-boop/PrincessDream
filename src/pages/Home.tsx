@@ -19,9 +19,9 @@ import { SITE, TRUST_BADGES } from "../data/site";
 const STEPS = [
   { n: "1", title: "Submit booking request", desc: "Fill out our quick magical booking form online." },
   { n: "2", title: "Confirm date & details", desc: "We'll reply quickly to confirm your princess and date." },
-  { n: "3", title: "Pay your deposit securely", desc: "Lock in your date with a small, secure online deposit." },
+  { n: "3", title: "Pay securely online", desc: "Lock in your date with a secure online payment." },
   { n: "4", title: "Princess creates magic", desc: "Sit back as your princess arrives and dazzles the children." },
-  { n: "5", title: "Remaining balance on the day", desc: "Pay the balance in cash on the day — that's it!" },
+  { n: "5", title: "Cash to the entertainer", desc: "Pay the remaining balance in cash to the entertainer — that's it!" },
 ];
 
 export default function Home() {
@@ -316,7 +316,7 @@ export default function Home() {
               Ready to Create a <span className="accent-text">Fairytale</span> Birthday?
             </h2>
             <p className="mt-5 text-inkSoft text-base sm:text-lg max-w-2xl mx-auto leading-relaxed">
-              Secure your date with your online deposit and let us bring the magic
+              Secure your date with an online payment and let us bring the magic
               to your child's special day.
             </p>
             <div className="mt-8 w-full max-w-lg sm:max-w-2xl mx-auto flex flex-col sm:flex-row items-stretch justify-center gap-3">

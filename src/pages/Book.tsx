@@ -11,9 +11,9 @@ import AvailabilityCheckingOverlay, {
 import { PACKAGES, depositFor, remainingFor, totalFor } from "../data/packages";
 import { CHARACTERS, characterLabelForSlug } from "../data/characters";
 import {
-  EXTRA_PRINCESS_FEE_GBP,
   EXTRA_PRINCESS_REQUIRED_ABOVE,
   extraPrincessFee,
+  extraPrincessFeeForPackage,
   extraPrincessRequired,
 } from "../data/extraPrincess";
 import { SITE, TRUST_BADGES } from "../data/site";
@@ -332,7 +332,8 @@ export default function Book() {
     return () => cancelAnimationFrame(frame);
   }, [slotConfirmedAt, flowStep]);
 
-  const extraFee = extraPrincessFee(form.extraCharacter);
+  const extraFee = extraPrincessFee(form.extraCharacter, selectedPackage.slug);
+  const extraPrincessListPrice = extraPrincessFeeForPackage(selectedPackage.slug);
   const hasExtra = extraFee > 0;
   const extraNeeded = extraPrincessRequired(form.numChildren);
   const extraPrincessName = hasExtra ? characterLabelForSlug(form.extraCharacter) : "";
@@ -466,7 +467,7 @@ export default function Book() {
       e.extraCharacter = "Please choose a different princess from your first entertainer";
     }
     if (extraPrincessRequired(form.numChildren) && !extra) {
-      e.extraCharacter = `Parties with more than ${EXTRA_PRINCESS_REQUIRED_ABOVE} children need a second princess (£${EXTRA_PRINCESS_FEE_GBP} on the day)`;
+      e.extraCharacter = `Parties with more than ${EXTRA_PRINCESS_REQUIRED_ABOVE} children need a second princess (£${extraPrincessListPrice} cash on the day)`;
     }
     if (!form.packageSlug) e.packageSlug = "Please choose a package";
     if (!form.agreeTerms) e.agreeTerms = "Please agree to the terms";
@@ -570,7 +571,7 @@ export default function Book() {
         subtitle={
           flowStep === "pick-slot" || flowStep === "checking"
             ? "First, choose your party date and start time — please allow at least 3 weeks' notice. We'll check the calendar, then you can complete your booking."
-            : "Fill out the form below to request your magical party. We'll respond quickly to confirm details and secure your date with your online deposit."
+            : "Fill out the form below to request your magical party. We'll respond quickly to confirm details and secure your date with your online payment."
         }
       />
 
@@ -677,7 +678,7 @@ export default function Book() {
                   Great news — your chosen time is available!
                 </p>
                 <p className="leading-relaxed">
-                  Fill in the details below to secure your booking with a deposit.
+                  Fill in the details below to secure your booking with an online payment.
                 </p>
                 <SlotHoldTimer remainingMs={holdRemainingMs} />
                 <p className="text-emerald-900/90 leading-relaxed text-xs sm:text-sm">
@@ -915,7 +916,7 @@ export default function Book() {
               />
               <p className="mt-1.5 text-xs text-inkSoft leading-snug">
                 More than {EXTRA_PRINCESS_REQUIRED_ABOVE} children? A second princess is required
-                (£{EXTRA_PRINCESS_FEE_GBP} added to the cash balance on the day).
+                (£{extraPrincessListPrice} added to the cash paid to the entertainer).
               </p>
             </Field>
 
@@ -936,8 +937,8 @@ export default function Book() {
               />
               <p className="mt-1.5 text-xs text-inkSoft leading-snug">
                 {extraNeeded
-                  ? `Because more than ${EXTRA_PRINCESS_REQUIRED_ABOVE} children are attending, please add a second entertainer. The extra £${EXTRA_PRINCESS_FEE_GBP} is paid in cash on the day — your online deposit stays the same.`
-                  : `Add a second entertainer for £${EXTRA_PRINCESS_FEE_GBP}, paid in cash on the day. Your online deposit does not change.`}
+                  ? `Because more than ${EXTRA_PRINCESS_REQUIRED_ABOVE} children are attending, please add a second entertainer. The extra £${extraPrincessListPrice} is paid in cash to the entertainer — your online payment stays the same.`
+                  : `Add a second entertainer for £${extraPrincessListPrice}, paid in cash to the entertainer. Your online payment does not change.`}
               </p>
             </Field>
 
@@ -971,7 +972,7 @@ export default function Book() {
                 <Link to="/privacy" className="text-pinkDeep underline">
                   Privacy Policy
                 </Link>
-                . I understand the online deposit is non-refundable, and that
+                . I understand the online payment is non-refundable, and that
                 bookings need at least 3 weeks&apos; notice.
               </span>
             </label>
@@ -986,7 +987,7 @@ export default function Book() {
             >
               {submitting
                 ? "Preparing secure checkout..."
-                : `Pay £${deposit} Deposit & Confirm Booking`}
+                : `Pay £${deposit} online & Confirm Booking`}
             </button>
 
             <p className="text-xs text-center text-inkSoft">
@@ -1054,17 +1055,17 @@ export default function Book() {
                 {hasExtra && (
                   <Row
                     label={`Extra princess${extraPrincessName ? ` (${extraPrincessName})` : ""}`}
-                    value={`+ £${EXTRA_PRINCESS_FEE_GBP}`}
+                    value={`+ £${extraFee}`}
                   />
                 )}
-                <Row label="Deposit (online)" value={`£${deposit}`} highlight />
-                <Row label="Balance on day (cash)" value={`£${balance}`} />
+                <Row label="Pay online now" value={`£${deposit}`} highlight />
+                <Row label="Cash to entertainer" value={`£${balance}`} />
                 <Row label="Grand total" value={`£${grandTotal}`} />
               </div>
 
               <p className="mt-5 text-xs text-inkSoft">
-                Your deposit secures the date and chosen princess. The remaining
-                balance is paid in cash on the day.
+                Your online payment secures the date and chosen princess. The
+                remaining balance is paid in cash to the entertainer on the day.
               </p>
             </div>
             )}

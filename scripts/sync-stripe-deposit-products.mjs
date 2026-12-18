@@ -19,21 +19,21 @@ const DEPOSITS = [
     name: "PrincessDream — 30 Minute Appearance (deposit)",
     description:
       "Online deposit to secure a 30-minute princess appearance. Balance due before the party.",
-    unitAmountPence: 4000,
+    unitAmountPence: 6000,
   },
   {
     slug: "1-hour-party",
     name: "PrincessDream — 1 Hour Party (deposit)",
     description:
       "Online deposit to secure a 1-hour princess party. Balance due before the party.",
-    unitAmountPence: 5000,
+    unitAmountPence: 12000,
   },
   {
     slug: "2-hour-party",
     name: "PrincessDream — 2 Hour Party (deposit)",
     description:
       "Online deposit to secure a 2-hour princess party. Balance due before the party.",
-    unitAmountPence: 5000,
+    unitAmountPence: 15000,
   },
 ];
 

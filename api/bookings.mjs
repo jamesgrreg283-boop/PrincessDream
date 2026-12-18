@@ -114,8 +114,11 @@ async function amendBooking(res, supabase, id, d, force) {
   }
 
   const deposit = Number(current.deposit_amount) || 0;
-  const oldExtraFee = extraPrincessFee(current.extra_character);
-  const newExtraFee = extraPrincessFee(extraCharacter);
+  const oldExtraFee = extraPrincessFee(
+    current.extra_character,
+    current.selected_package
+  );
+  const newExtraFee = extraPrincessFee(extraCharacter, packageSlug);
   let total = Number(current.total_price) || 0;
   let remaining = Number(current.remaining_balance) || 0;
   if (packageSlug !== current.selected_package) {
